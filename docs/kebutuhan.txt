@@ -1,0 +1,5 @@
+URL Pattern Dashboard:
+Dashboard 9router Anda berjalan di mana? (misal http://localhost:3000/*, IP LAN http://192.168.x.x:*, atau domain web khusus)
+
+endpoint: http://localhost:20128/dashboard/endpoint
+providers: http://localhost:20128/dashboard/providers

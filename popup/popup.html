@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>9ReLoad - 9Router Auto-Tester & Vault</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup-container">
+    <!-- Header -->
+    <header class="header">
+      <div class="brand">
+        <div class="logo">
+          <span class="material-symbols-outlined text-[18px]">hub</span>
+        </div>
+        <div>
+          <div class="brand-row">
+            <h1 class="brand-title">9ReLoad</h1>
+            <span class="version-tag">v1.1.0</span>
+          </div>
+          <p class="brand-subtitle">9Router Auto-Tester & Vault</p>
+        </div>
+      </div>
+      <div id="conn-badge" class="conn-badge idle">
+        <span class="conn-dot"></span>
+        <span id="conn-text">Memeriksa</span>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs-nav">
+      <button class="tab-btn active" data-tab="tab-tester">
+        <span class="material-symbols-outlined text-[15px]">science</span>
+        <span>Tester</span>
+      </button>
+      <button class="tab-btn" data-tab="tab-vault">
+        <span class="material-symbols-outlined text-[15px]">key</span>
+        <span>Vault Key</span>
+      </button>
+      <button class="tab-btn" data-tab="tab-archive">
+        <span class="material-symbols-outlined text-[15px]">inventory_2</span>
+        <span>Arsip & Log</span>
+      </button>
+    </nav>
+
+    <!-- Tab 1: Tester -->
+    <div id="tab-tester" class="tab-pane active">
+      <!-- Nav Cards -->
+      <div class="nav-cards-wrap">
+        <a id="btn-open-providers" class="nav-card" href="http://localhost:20128/dashboard/providers" target="_blank">
+          <div class="nav-card-header">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-primary text-xl">dns</span>
+              <h1 class="text-base font-semibold tracking-tight truncate">Providers</h1>
+            </div>
+            <span class="material-symbols-outlined nav-arrow">arrow_forward</span>
+          </div>
+          <p class="nav-card-desc">Buka daftar AI Provider & Available Models</p>
+        </a>
+
+        <a id="btn-open-endpoint" class="nav-card" href="http://localhost:20128/dashboard/endpoint" target="_blank">
+          <div class="nav-card-header">
+            <h2 class="text-base font-semibold flex items-center gap-2">
+              <span class="material-symbols-outlined text-primary">api</span>API Endpoint
+            </h2>
+            <span class="material-symbols-outlined nav-arrow">arrow_forward</span>
+          </div>
+          <p class="nav-card-desc">Konfigurasi endpoint local, tunnel & tailscale</p>
+        </a>
+      </div>
+
+      <!-- Tester Controls -->
+      <div class="tester-card">
+        <div class="tester-header">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-primary text-sm">science</span>
+            <span class="tester-title">Status Batch Test</span>
+          </div>
+          <span id="tester-status-pill" class="status-pill idle">Siap</span>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-item">
+            <span class="metric-num total" id="stat-total">0</span>
+            <span class="metric-lbl">Total</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-num pass" id="stat-passed">0</span>
+            <span class="metric-lbl">Sukses</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-num fail" id="stat-failed">0</span>
+            <span class="metric-lbl">Gagal</span>
+          </div>
+        </div>
+
+        <div class="tester-actions">
+          <button id="btn-start" class="btn btn-primary" disabled>
+            <span class="material-symbols-outlined text-[16px]">play_arrow</span>
+            <span>Mulai Auto-Test</span>
+          </button>
+          <button id="btn-stop" class="btn btn-secondary" disabled>
+            <span class="material-symbols-outlined text-[16px]">stop</span>
+            <span>Stop</span>
+          </button>
+        </div>
+
+        <!-- Clean Failed Models Button -->
+        <button id="btn-clean-failed" class="btn btn-danger-outline" disabled>
+          <span class="material-symbols-outlined text-[16px]">delete_sweep</span>
+          <span>Bersihkan Model Gagal (Simpan ke Arsip)</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Tab 2: Vault API Key -->
+    <div id="tab-vault" class="tab-pane">
+      <div class="vault-header">
+        <span class="vault-title">Koleksi API Key & Provider</span>
+        <button id="btn-toggle-add-key" class="btn-sm btn-primary">
+          <span class="material-symbols-outlined text-[14px]">add</span>
+          <span>Tambah Key</span>
+        </button>
+      </div>
+
+      <!-- Add Key Form (Collapsible) -->
+      <div id="add-key-form" class="add-form hidden">
+        <div class="form-row">
+          <label>Nama Provider</label>
+          <input type="text" id="input-provider-name" placeholder="xKiro / OpenRouter / Groq" />
+        </div>
+        <div class="form-row">
+          <label>Base URL / Chat Completions</label>
+          <input type="text" id="input-base-url" placeholder="https://api.xkiro.com/v1/chat/completions" />
+        </div>
+        <div class="form-row">
+          <label>Key Name</label>
+          <input type="text" id="input-key-name" placeholder="LTen / Production Key" />
+        </div>
+        <div class="form-row">
+          <label>API Key</label>
+          <input type="password" id="input-api-key" placeholder="thk_live_... / sk-..." />
+        </div>
+        <div class="form-row">
+          <label>Default Model</label>
+          <input type="text" id="input-default-model" placeholder="gpt-4o-mini" />
+        </div>
+        <div class="form-actions">
+          <button id="btn-save-key" class="btn btn-primary">Simpan ke Vault</button>
+          <button id="btn-cancel-key" class="btn btn-secondary">Batal</button>
+        </div>
+      </div>
+
+      <!-- Saved Keys List -->
+      <div id="vault-keys-list" class="vault-list">
+        <!-- Rendered dynamically -->
+      </div>
+    </div>
+
+    <!-- Tab 3: Arsip & Log -->
+    <div id="tab-archive" class="tab-pane">
+      <div class="archive-header">
+        <span class="archive-title">Model Tersimpan & Arsip Gagal</span>
+        <button id="btn-copy-archive-md" class="btn-sm btn-secondary">
+          <span class="material-symbols-outlined text-[14px]">content_copy</span>
+          <span>Salin Markdown</span>
+        </button>
+      </div>
+
+      <div class="archive-filter-row">
+        <span id="archive-count" class="archive-badge">0 Model Terarsip</span>
+        <button id="btn-clear-archive" class="btn-link text-dim">Hapus Riwayat</button>
+      </div>
+
+      <div id="archive-list" class="archive-list">
+        <!-- Rendered dynamically -->
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <span class="footer-text">9ReLoad • Versi 1.1.0 • 9Router Proxy</span>
+    </footer>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

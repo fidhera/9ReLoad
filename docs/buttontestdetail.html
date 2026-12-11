@@ -1,0 +1,961 @@
+<div
+  class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-6"
+>
+  <div
+    class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+  >
+    <div class="flex items-center gap-3">
+      <h2 class="text-lg font-semibold">Available Models</h2>
+      <select
+        title="Appends (level) suffix to copied model names"
+        class="rounded-md border border-border bg-background px-2 py-1 text-xs focus:border-primary focus:outline-none"
+      >
+        <option value="auto">Thinking: Auto</option>
+        <option value="low">Thinking: Low</option>
+        <option value="medium">Thinking: Medium</option>
+        <option value="high">Thinking: High</option>
+        <option value="xhigh">Thinking: Xhigh</option>
+        <option value="minimal">Thinking: Minimal</option>
+      </select>
+    </div>
+    <div class="flex gap-2">
+      <button
+        class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 bg-surface-2 hover:bg-surface-3 text-text-main border border-border disabled:opacity-50 h-7 px-3 text-xs rounded-[8px]"
+      >
+        <span class="material-symbols-outlined text-[18px]">block</span>Disable
+        All
+      </button>
+    </div>
+  </div>
+  <div id="nine-reload-inline-bar">
+    <span class="nr-brand-badge">
+      <span class="material-symbols-outlined text-[15px]">science</span>
+      9ReLoad
+    </span>
+    <div class="nr-stat-group">
+      <span class="nr-stat-item total">Total: <b id="nr-in-total">13</b></span>
+      <span class="nr-stat-item pass">Sukses: <b id="nr-in-pass">0</b></span>
+      <span class="nr-stat-item fail">Gagal: <b id="nr-in-fail">0</b></span>
+    </div>
+    <div class="nr-divider"></div>
+    <div class="nr-actions-group">
+      <select id="nr-in-mode" class="nr-select">
+        <option value="untested">Belum Diuji</option>
+        <option value="failed">Hanya Gagal</option>
+        <option value="all">Semua Model</option>
+      </select>
+      <button id="nr-in-start" class="nr-btn nr-btn-primary">
+        <span class="material-symbols-outlined text-[15px]">play_arrow</span>
+        <span>Mulai Auto-Test</span>
+      </button>
+      <button id="nr-in-pause" class="nr-btn nr-btn-secondary" disabled="">
+        <span class="material-symbols-outlined text-[15px]">pause</span>
+        <span>Jeda</span>
+      </button>
+      <button id="nr-in-stop" class="nr-btn nr-btn-danger" disabled="">
+        <span class="material-symbols-outlined text-[15px]">stop</span>
+        <span>Stop</span>
+      </button>
+      <button
+        id="nr-in-clean"
+        class="nr-btn nr-btn-danger"
+        style="display: none"
+        title="Simpan ke Arsip &amp; Hapus Model Merah"
+      >
+        <span class="material-symbols-outlined text-[15px]">delete_sweep</span>
+        <span>Bersihkan Gagal (<span id="nr-failed-count">0</span>)</span>
+      </button>
+      <button id="nr-in-copy" class="nr-btn-icon" title="Salin Rekap Markdown">
+        <span class="material-symbols-outlined text-[16px]">content_copy</span>
+      </button>
+    </div>
+    <div id="nine-reload-progress-strip">
+      <div class="nr-progress-fill-pass" id="nr-strip-pass"></div>
+      <div class="nr-progress-fill-fail" id="nr-strip-fail"></div>
+    </div>
+  </div>
+  <div class="flex flex-wrap gap-3">
+    <div
+      class="group w-full sm:w-auto min-w-0 max-w-full rounded-lg border px-3 py-2 border-border hover:bg-sidebar/50"
+    >
+      <div class="flex min-w-0 items-start gap-2 sm:items-center">
+        <span
+          class="material-symbols-outlined shrink-0 text-base mt-0.5 sm:mt-0"
+          >smart_toy</span
+        >
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <code
+            class="w-fit max-w-full break-all rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px] sm:truncate"
+            >gemini/gemini-4-hydrogen</code
+          ><span class="flex min-w-0 items-center text-[9px] gap-1 pl-1"
+            ><span
+              class="break-all sm:truncate text-[9px] italic text-text-muted/70"
+              >Gemini 4 Hydrogen</span
+            ><span class="inline-flex items-center gap-0.5"
+              ><div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >visibility</span
+                >
+              </div>
+              <div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >neurology</span
+                >
+              </div></span
+            ></span
+          >
+        </div>
+        <div class="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted transition-opacity hover:bg-sidebar hover:text-primary opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >science</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Test</span
+            >
+          </div>
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >content_copy</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Copy</span
+            >
+          </div>
+          <button
+            class="rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
+            title="Disable this model"
+          >
+            <span class="material-symbols-outlined text-sm">close</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div
+      class="group w-full sm:w-auto min-w-0 max-w-full rounded-lg border px-3 py-2 border-border hover:bg-sidebar/50"
+    >
+      <div class="flex min-w-0 items-start gap-2 sm:items-center">
+        <span
+          class="material-symbols-outlined shrink-0 text-base mt-0.5 sm:mt-0"
+          >smart_toy</span
+        >
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <code
+            class="w-fit max-w-full break-all rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px] sm:truncate"
+            >gemini/gemini-4-argon</code
+          ><span class="flex min-w-0 items-center text-[9px] gap-1 pl-1"
+            ><span
+              class="break-all sm:truncate text-[9px] italic text-text-muted/70"
+              >Gemini 4 Argon</span
+            ><span class="inline-flex items-center gap-0.5"
+              ><div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >visibility</span
+                >
+              </div>
+              <div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >neurology</span
+                >
+              </div></span
+            ></span
+          >
+        </div>
+        <div class="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted transition-opacity hover:bg-sidebar hover:text-primary opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >science</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Test</span
+            >
+          </div>
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >content_copy</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Copy</span
+            >
+          </div>
+          <button
+            class="rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
+            title="Disable this model"
+          >
+            <span class="material-symbols-outlined text-sm">close</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div
+      class="group w-full sm:w-auto min-w-0 max-w-full rounded-lg border px-3 py-2 border-border hover:bg-sidebar/50"
+    >
+      <div class="flex min-w-0 items-start gap-2 sm:items-center">
+        <span
+          class="material-symbols-outlined shrink-0 text-base mt-0.5 sm:mt-0"
+          >smart_toy</span
+        >
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <code
+            class="w-fit max-w-full break-all rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px] sm:truncate"
+            >gemini/gemini-3.8-flash</code
+          ><span class="flex min-w-0 items-center text-[9px] gap-1 pl-1"
+            ><span
+              class="break-all sm:truncate text-[9px] italic text-text-muted/70"
+              >Gemini 3.8 Flash</span
+            ><span class="inline-flex items-center gap-0.5"
+              ><div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >visibility</span
+                >
+              </div>
+              <div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >neurology</span
+                >
+              </div></span
+            ></span
+          >
+        </div>
+        <div class="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted transition-opacity hover:bg-sidebar hover:text-primary opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >science</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Test</span
+            >
+          </div>
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >content_copy</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Copy</span
+            >
+          </div>
+          <button
+            class="rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
+            title="Disable this model"
+          >
+            <span class="material-symbols-outlined text-sm">close</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div
+      class="group w-full sm:w-auto min-w-0 max-w-full rounded-lg border px-3 py-2 border-border hover:bg-sidebar/50"
+    >
+      <div class="flex min-w-0 items-start gap-2 sm:items-center">
+        <span
+          class="material-symbols-outlined shrink-0 text-base mt-0.5 sm:mt-0"
+          >smart_toy</span
+        >
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <code
+            class="w-fit max-w-full break-all rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px] sm:truncate"
+            >gemini/gemini-3.7-flash</code
+          ><span class="flex min-w-0 items-center text-[9px] gap-1 pl-1"
+            ><span
+              class="break-all sm:truncate text-[9px] italic text-text-muted/70"
+              >Gemini 3.7 Flash</span
+            ><span class="inline-flex items-center gap-0.5"
+              ><div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >visibility</span
+                >
+              </div>
+              <div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >neurology</span
+                >
+              </div></span
+            ></span
+          >
+        </div>
+        <div class="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted transition-opacity hover:bg-sidebar hover:text-primary opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >science</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Test</span
+            >
+          </div>
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >content_copy</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Copy</span
+            >
+          </div>
+          <button
+            class="rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
+            title="Disable this model"
+          >
+            <span class="material-symbols-outlined text-sm">close</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div
+      class="group w-full sm:w-auto min-w-0 max-w-full rounded-lg border px-3 py-2 border-border hover:bg-sidebar/50"
+    >
+      <div class="flex min-w-0 items-start gap-2 sm:items-center">
+        <span
+          class="material-symbols-outlined shrink-0 text-base mt-0.5 sm:mt-0"
+          >smart_toy</span
+        >
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <code
+            class="w-fit max-w-full break-all rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px] sm:truncate"
+            >gemini/gemini-3.6-flash</code
+          ><span class="flex min-w-0 items-center text-[9px] gap-1 pl-1"
+            ><span
+              class="break-all sm:truncate text-[9px] italic text-text-muted/70"
+              >Gemini 3.6 Flash</span
+            ><span class="inline-flex items-center gap-0.5"
+              ><div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >visibility</span
+                >
+              </div>
+              <div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >neurology</span
+                >
+              </div></span
+            ></span
+          >
+        </div>
+        <div class="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted transition-opacity hover:bg-sidebar hover:text-primary opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >science</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Test</span
+            >
+          </div>
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >content_copy</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Copy</span
+            >
+          </div>
+          <button
+            class="rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
+            title="Disable this model"
+          >
+            <span class="material-symbols-outlined text-sm">close</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div
+      class="group w-full sm:w-auto min-w-0 max-w-full rounded-lg border px-3 py-2 border-border hover:bg-sidebar/50"
+    >
+      <div class="flex min-w-0 items-start gap-2 sm:items-center">
+        <span
+          class="material-symbols-outlined shrink-0 text-base mt-0.5 sm:mt-0"
+          >smart_toy</span
+        >
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <code
+            class="w-fit max-w-full break-all rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px] sm:truncate"
+            >gemini/gemini-3.5-flash-lite</code
+          ><span class="flex min-w-0 items-center text-[9px] gap-1 pl-1"
+            ><span
+              class="break-all sm:truncate text-[9px] italic text-text-muted/70"
+              >Gemini 3.5 Flash Lite</span
+            ><span class="inline-flex items-center gap-0.5"
+              ><div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >visibility</span
+                >
+              </div>
+              <div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >neurology</span
+                >
+              </div></span
+            ></span
+          >
+        </div>
+        <div class="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted transition-opacity hover:bg-sidebar hover:text-primary opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >science</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Test</span
+            >
+          </div>
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >content_copy</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Copy</span
+            >
+          </div>
+          <button
+            class="rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
+            title="Disable this model"
+          >
+            <span class="material-symbols-outlined text-sm">close</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div
+      class="group w-full sm:w-auto min-w-0 max-w-full rounded-lg border px-3 py-2 border-border hover:bg-sidebar/50"
+    >
+      <div class="flex min-w-0 items-start gap-2 sm:items-center">
+        <span
+          class="material-symbols-outlined shrink-0 text-base mt-0.5 sm:mt-0"
+          >smart_toy</span
+        >
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <code
+            class="w-fit max-w-full break-all rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px] sm:truncate"
+            >gemini/gemini-3.1-pro-preview</code
+          ><span class="flex min-w-0 items-center text-[9px] gap-1 pl-1"
+            ><span
+              class="break-all sm:truncate text-[9px] italic text-text-muted/70"
+              >Gemini 3.1 Pro Preview</span
+            ><span class="inline-flex items-center gap-0.5"
+              ><div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >visibility</span
+                >
+              </div>
+              <div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >neurology</span
+                >
+              </div></span
+            ></span
+          >
+        </div>
+        <div class="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted transition-opacity hover:bg-sidebar hover:text-primary opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >science</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Test</span
+            >
+          </div>
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >content_copy</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Copy</span
+            >
+          </div>
+          <button
+            class="rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
+            title="Disable this model"
+          >
+            <span class="material-symbols-outlined text-sm">close</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div
+      class="group w-full sm:w-auto min-w-0 max-w-full rounded-lg border px-3 py-2 border-border hover:bg-sidebar/50"
+    >
+      <div class="flex min-w-0 items-start gap-2 sm:items-center">
+        <span
+          class="material-symbols-outlined shrink-0 text-base mt-0.5 sm:mt-0"
+          >smart_toy</span
+        >
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <code
+            class="w-fit max-w-full break-all rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px] sm:truncate"
+            >gemini/gemini-3.1-flash-lite-preview</code
+          ><span class="flex min-w-0 items-center text-[9px] gap-1 pl-1"
+            ><span
+              class="break-all sm:truncate text-[9px] italic text-text-muted/70"
+              >Gemini 3.1 Flash Lite Preview</span
+            ><span class="inline-flex items-center gap-0.5"
+              ><div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >visibility</span
+                >
+              </div>
+              <div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >neurology</span
+                >
+              </div></span
+            ></span
+          >
+        </div>
+        <div class="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted transition-opacity hover:bg-sidebar hover:text-primary opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >science</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Test</span
+            >
+          </div>
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >content_copy</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Copy</span
+            >
+          </div>
+          <button
+            class="rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
+            title="Disable this model"
+          >
+            <span class="material-symbols-outlined text-sm">close</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div
+      class="group w-full sm:w-auto min-w-0 max-w-full rounded-lg border px-3 py-2 border-border hover:bg-sidebar/50"
+    >
+      <div class="flex min-w-0 items-start gap-2 sm:items-center">
+        <span
+          class="material-symbols-outlined shrink-0 text-base mt-0.5 sm:mt-0"
+          >smart_toy</span
+        >
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <code
+            class="w-fit max-w-full break-all rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px] sm:truncate"
+            >gemini/gemini-3-flash-preview</code
+          ><span class="flex min-w-0 items-center text-[9px] gap-1 pl-1"
+            ><span
+              class="break-all sm:truncate text-[9px] italic text-text-muted/70"
+              >Gemini 3 Flash Preview</span
+            ><span class="inline-flex items-center gap-0.5"
+              ><div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >visibility</span
+                >
+              </div>
+              <div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >neurology</span
+                >
+              </div></span
+            ></span
+          >
+        </div>
+        <div class="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted transition-opacity hover:bg-sidebar hover:text-primary opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >science</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Test</span
+            >
+          </div>
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >content_copy</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Copy</span
+            >
+          </div>
+          <button
+            class="rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
+            title="Disable this model"
+          >
+            <span class="material-symbols-outlined text-sm">close</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div
+      class="group w-full sm:w-auto min-w-0 max-w-full rounded-lg border px-3 py-2 border-border hover:bg-sidebar/50"
+    >
+      <div class="flex min-w-0 items-start gap-2 sm:items-center">
+        <span
+          class="material-symbols-outlined shrink-0 text-base mt-0.5 sm:mt-0"
+          >smart_toy</span
+        >
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <code
+            class="w-fit max-w-full break-all rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px] sm:truncate"
+            >gemini/gemini-2.5-pro</code
+          ><span class="flex min-w-0 items-center text-[9px] gap-1 pl-1"
+            ><span
+              class="break-all sm:truncate text-[9px] italic text-text-muted/70"
+              >Gemini 2.5 Pro</span
+            ><span class="inline-flex items-center gap-0.5"
+              ><div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >visibility</span
+                >
+              </div>
+              <div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >neurology</span
+                >
+              </div></span
+            ></span
+          >
+        </div>
+        <div class="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted transition-opacity hover:bg-sidebar hover:text-primary opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >science</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Test</span
+            >
+          </div>
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >content_copy</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Copy</span
+            >
+          </div>
+          <button
+            class="rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
+            title="Disable this model"
+          >
+            <span class="material-symbols-outlined text-sm">close</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div
+      class="group w-full sm:w-auto min-w-0 max-w-full rounded-lg border px-3 py-2 border-border hover:bg-sidebar/50"
+    >
+      <div class="flex min-w-0 items-start gap-2 sm:items-center">
+        <span
+          class="material-symbols-outlined shrink-0 text-base mt-0.5 sm:mt-0"
+          >smart_toy</span
+        >
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <code
+            class="w-fit max-w-full break-all rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px] sm:truncate"
+            >gemini/gemini-2.5-flash</code
+          ><span class="flex min-w-0 items-center text-[9px] gap-1 pl-1"
+            ><span
+              class="break-all sm:truncate text-[9px] italic text-text-muted/70"
+              >Gemini 2.5 Flash</span
+            ><span class="inline-flex items-center gap-0.5"
+              ><div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >visibility</span
+                >
+              </div>
+              <div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >neurology</span
+                >
+              </div></span
+            ></span
+          >
+        </div>
+        <div class="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted transition-opacity hover:bg-sidebar hover:text-primary opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >science</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Test</span
+            >
+          </div>
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >content_copy</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Copy</span
+            >
+          </div>
+          <button
+            class="rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
+            title="Disable this model"
+          >
+            <span class="material-symbols-outlined text-sm">close</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div
+      class="group w-full sm:w-auto min-w-0 max-w-full rounded-lg border px-3 py-2 border-border hover:bg-sidebar/50"
+    >
+      <div class="flex min-w-0 items-start gap-2 sm:items-center">
+        <span
+          class="material-symbols-outlined shrink-0 text-base mt-0.5 sm:mt-0"
+          >smart_toy</span
+        >
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <code
+            class="w-fit max-w-full break-all rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px] sm:truncate"
+            >gemini/gemini-2.5-flash-lite</code
+          ><span class="flex min-w-0 items-center text-[9px] gap-1 pl-1"
+            ><span
+              class="break-all sm:truncate text-[9px] italic text-text-muted/70"
+              >Gemini 2.5 Flash Lite</span
+            ><span class="inline-flex items-center gap-0.5"
+              ><div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >visibility</span
+                >
+              </div>
+              <div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >neurology</span
+                >
+              </div></span
+            ></span
+          >
+        </div>
+        <div class="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted transition-opacity hover:bg-sidebar hover:text-primary opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >science</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Test</span
+            >
+          </div>
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >content_copy</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Copy</span
+            >
+          </div>
+          <button
+            class="rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
+            title="Disable this model"
+          >
+            <span class="material-symbols-outlined text-sm">close</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div
+      class="group w-full sm:w-auto min-w-0 max-w-full rounded-lg border px-3 py-2 border-border hover:bg-sidebar/50"
+    >
+      <div class="flex min-w-0 items-start gap-2 sm:items-center">
+        <span
+          class="material-symbols-outlined shrink-0 text-base mt-0.5 sm:mt-0"
+          >smart_toy</span
+        >
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <code
+            class="w-fit max-w-full break-all rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px] sm:truncate"
+            >gemini/gemma-4-31b-it</code
+          ><span class="flex min-w-0 items-center text-[9px] gap-1 pl-1"
+            ><span
+              class="break-all sm:truncate text-[9px] italic text-text-muted/70"
+              >Gemma 4 31B IT</span
+            ><span class="inline-flex items-center gap-0.5"
+              ><div class="relative inline-flex">
+                <span
+                  class="material-symbols-outlined leading-none cursor-help text-text-muted/70"
+                  style="font-size: 12px"
+                  >visibility</span
+                >
+              </div></span
+            ></span
+          >
+        </div>
+        <div class="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted transition-opacity hover:bg-sidebar hover:text-primary opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >science</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Test</span
+            >
+          </div>
+          <div class="relative shrink-0 group/btn">
+            <button
+              class="rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary"
+            >
+              <span class="material-symbols-outlined text-sm"
+                >content_copy</span
+              ></button
+            ><span
+              class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity"
+              >Copy</span
+            >
+          </div>
+          <button
+            class="rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
+            title="Disable this model"
+          >
+            <span class="material-symbols-outlined text-sm">close</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <button
+      class="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-primary/40 px-3 py-2 text-xs text-primary transition-colors hover:border-primary hover:bg-primary/5 sm:w-auto"
+    >
+      <span class="material-symbols-outlined text-sm">add</span>Add Model
+    </button>
+  </div>
+</div>

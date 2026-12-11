@@ -1,0 +1,149 @@
+<div
+  class="relative w-full bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] fade-in max-w-md"
+>
+  <div
+    class="flex items-center justify-between p-2 border-b border-border-subtle"
+  >
+    <div class="flex items-center">
+      <div class="hidden md:flex items-center gap-2 mr-4 ml-2">
+        <div class="relative inline-flex">
+          <button
+            aria-label="Close"
+            title="Close"
+            class="w-4 h-4 rounded-full bg-[#FF5F56] hover:brightness-90 transition-all cursor-pointer flex items-center justify-center group/dot"
+          >
+            <span
+              class="text-[9px] font-bold text-white opacity-0 group-hover/dot:opacity-100 transition-opacity leading-none"
+              >✕</span
+            >
+          </button>
+        </div>
+        <div
+          class="w-4 h-4 rounded-full bg-[#3a3a3a]/20 dark:bg-white/15 cursor-not-allowed"
+        ></div>
+        <div
+          class="w-4 h-4 rounded-full bg-[#3a3a3a]/20 dark:bg-white/15 cursor-not-allowed"
+        ></div>
+      </div>
+      <h2 class="text-lg font-semibold text-text-main">Add xKiro API Key</h2>
+    </div>
+    <button
+      aria-label="Close"
+      class="md:hidden p-1.5 rounded-[10px] text-text-muted hover:bg-surface-2 hover:text-text-main transition-colors"
+    >
+      <span class="material-symbols-outlined text-[20px]">close</span>
+    </button>
+  </div>
+  <div class="p-6 max-h-[calc(85vh-100px)] overflow-y-auto custom-scrollbar">
+    <div class="flex flex-col gap-4">
+      <div class="flex gap-2">
+        <button
+          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted h-7 px-3 text-xs rounded-[8px]"
+        >
+          Single</button
+        ><button
+          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 text-text-muted hover:bg-surface-2 hover:text-text-main h-7 px-3 text-xs rounded-[8px]"
+        >
+          Bulk Add
+        </button>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-sm font-medium text-text-main">Name</label>
+        <div class="relative">
+          <input
+            placeholder="Production Key"
+            class="w-full py-2.5 px-3 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40 transition-all duration-150 ease-out disabled:opacity-50 disabled:cursor-not-allowed text-[16px] sm:text-sm"
+            type="text"
+            value="LTen"
+          />
+        </div>
+      </div>
+      <div class="flex gap-2">
+        <div class="flex flex-col gap-1.5 flex-1">
+          <label class="text-sm font-medium text-text-main">API Key</label>
+          <div class="relative">
+            <input
+              placeholder=""
+              class="w-full py-2.5 px-3 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40 transition-all duration-150 ease-out disabled:opacity-50 disabled:cursor-not-allowed text-[16px] sm:text-sm"
+              type="password"
+              value="thk_live_T5rzARkUoYrnc9nTbEmd3A2fEogQqVF7qhEIPu-hmpgbwD19uCI3fqG-RJn4Ui7a"
+            />
+          </div>
+        </div>
+        <div class="pt-6">
+          <button
+            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 bg-surface-2 hover:bg-surface-3 text-text-main border border-border disabled:opacity-50 h-9 px-4 text-sm rounded-[10px]"
+          >
+            Check
+          </button>
+        </div>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-sm font-medium text-text-main">Default Model</label>
+        <div class="relative">
+          <input
+            placeholder="gpt-4o-mini"
+            class="w-full py-2.5 px-3 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40 transition-all duration-150 ease-out disabled:opacity-50 disabled:cursor-not-allowed text-[16px] sm:text-sm"
+            type="text"
+            value=""
+          />
+        </div>
+      </div>
+      <span
+        class="inline-flex items-center gap-1.5 rounded-full font-semibold bg-green-500/10 text-green-600 dark:text-green-400 px-2.5 py-1 text-xs"
+        >Valid</span
+      >
+      <p class="text-xs text-text-muted">
+        Enter the model ID exactly as your compatible endpoint expects it. This
+        model will be saved as the connection default.
+      </p>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-sm font-medium text-text-main">Priority</label>
+        <div class="relative">
+          <input
+            class="w-full py-2.5 px-3 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40 transition-all duration-150 ease-out disabled:opacity-50 disabled:cursor-not-allowed text-[16px] sm:text-sm"
+            type="number"
+            value="1"
+          />
+        </div>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-sm font-medium text-text-main">Proxy Pool</label>
+        <div class="relative">
+          <select
+            class="w-full py-2.5 px-3 pr-10 text-sm text-text-main bg-surface-2 border border-transparent rounded-[10px] appearance-none focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40 transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed text-[16px] sm:text-sm"
+          >
+            <option value="" disabled="">None</option>
+            <option value="__none__">None</option>
+          </select>
+          <div
+            class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-text-muted"
+          >
+            <span class="material-symbols-outlined text-[20px]"
+              >expand_more</span
+            >
+          </div>
+        </div>
+      </div>
+      <p class="text-xs text-text-muted">
+        No active proxy pools available. Create one in Proxy Pools page first.
+      </p>
+      <p class="text-xs text-text-muted">
+        Legacy manual proxy fields are still accepted by API for backward
+        compatibility.
+      </p>
+      <div class="flex gap-2">
+        <button
+          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted h-9 px-4 text-sm rounded-[10px] w-full"
+          disabled=""
+        >
+          Save</button
+        ><button
+          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 text-text-muted hover:bg-surface-2 hover:text-text-main h-9 px-4 text-sm rounded-[10px] w-full"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

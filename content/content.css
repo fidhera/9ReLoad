@@ -1,0 +1,323 @@
+/* 9ReLoad - In-Page Styling v1.1.0 (Tema Oranye & Anti-Lag) */
+
+:root {
+  --nr-primary: #f97316;             /* Orange-500 */
+  --nr-primary-hover: #ea580c;       /* Orange-600 */
+  --nr-primary-subtle: rgba(249, 115, 22, 0.12);
+  --nr-primary-border: rgba(249, 115, 22, 0.35);
+  --nr-primary-glow: rgba(249, 115, 22, 0.25);
+
+  --nr-bg-card: #18181f;
+  --nr-bg-elevated: #22222b;
+  --nr-bg-surface: #2b2b36;
+  --nr-border: rgba(255, 255, 255, 0.08);
+
+  --nr-text-main: #f4f4f5;
+  --nr-text-muted: #a1a1aa;
+  --nr-text-dim: #71717a;
+
+  --nr-green: #22c55e;
+  --nr-red: #ef4444;
+}
+
+/* 1. Inline Toolbar di Header Available Models */
+#nine-reload-inline-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: var(--nr-bg-card);
+  border: 1px solid var(--nr-primary-border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin-top: 10px;
+  margin-bottom: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+
+.nr-brand-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--nr-primary);
+  background: var(--nr-primary-subtle);
+  border: 1px solid var(--nr-primary-border);
+  padding: 3px 8px;
+  border-radius: 6px;
+  letter-spacing: -0.2px;
+}
+
+.nr-stat-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--nr-text-muted);
+}
+
+.nr-stat-item b {
+  font-weight: 700;
+}
+.nr-stat-item.total b { color: var(--nr-primary); }
+.nr-stat-item.pass b { color: var(--nr-green); }
+.nr-stat-item.fail b { color: var(--nr-red); }
+
+.nr-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--nr-border);
+}
+
+.nr-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.nr-select {
+  background: var(--nr-bg-elevated);
+  border: 1px solid var(--nr-border);
+  color: var(--nr-text-main);
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.nr-select:focus {
+  border-color: var(--nr-primary);
+}
+
+.nr-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.nr-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.nr-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.nr-btn-primary {
+  background: var(--nr-primary);
+  color: #fff;
+  box-shadow: 0 1px 4px var(--nr-primary-glow);
+}
+
+.nr-btn-primary:hover:not(:disabled) {
+  background: var(--nr-primary-hover);
+}
+
+.nr-btn-secondary {
+  background: var(--nr-bg-surface);
+  color: var(--nr-text-main);
+  border: 1px solid var(--nr-border);
+}
+
+.nr-btn-secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.nr-btn-danger {
+  background: rgba(239, 68, 68, 0.15);
+  color: var(--nr-red);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.nr-btn-danger:hover:not(:disabled) {
+  background: var(--nr-red);
+  color: #fff;
+}
+
+.nr-btn-icon {
+  background: var(--nr-bg-elevated);
+  border: 1px solid var(--nr-border);
+  color: var(--nr-text-muted);
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nr-btn-icon:hover {
+  color: var(--nr-text-main);
+  border-color: var(--nr-primary-border);
+}
+
+/* 2. Progress Strip */
+#nine-reload-progress-strip {
+  width: 100%;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 9999px;
+  overflow: hidden;
+  margin-top: 6px;
+  display: flex;
+}
+
+.nr-progress-fill-pass {
+  background: var(--nr-primary);
+  height: 100%;
+  width: 0%;
+  transition: width 0.25s ease;
+}
+
+.nr-progress-fill-fail {
+  background: var(--nr-red);
+  height: 100%;
+  width: 0%;
+  transition: width 0.25s ease;
+}
+
+/* 3. Highlight Baris Aktif yang Sedang Diuji */
+.nr-row-active-test {
+  position: relative;
+  outline: 2px solid var(--nr-primary) !important;
+  outline-offset: -2px;
+  box-shadow: 0 0 16px var(--nr-primary-glow) !important;
+  transition: outline 0.15s ease, box-shadow 0.15s ease;
+}
+
+.nr-active-badge {
+  position: absolute;
+  top: 8px;
+  right: 52px;
+  background: var(--nr-primary);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+  animation: nr-badge-pulse 1s infinite alternate;
+}
+
+@keyframes nr-badge-pulse {
+  from { opacity: 0.8; }
+  to { opacity: 1; }
+}
+
+/* 4. Floating Mini Controller saat Scroll */
+#nine-reload-floating-dock {
+  position: fixed;
+  bottom: 20px;
+  right: 28px;
+  z-index: 99999;
+  background: var(--nr-bg-card);
+  border: 1px solid var(--nr-primary-border);
+  border-radius: 12px;
+  padding: 8px 12px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  backdrop-filter: blur(10px);
+  user-select: none;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+#nine-reload-floating-dock.hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(10px);
+}
+
+.nr-dock-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.nr-dock-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--nr-text-main);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nr-dock-sub {
+  font-size: 10px;
+  color: var(--nr-text-muted);
+}
+
+/* 5. Quick Auto-Fill Pill di Modal Add API Key */
+.nr-modal-autofill-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--nr-primary-subtle);
+  border: 1px solid var(--nr-primary-border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  margin-bottom: 12px;
+  font-size: 11px;
+}
+
+.nr-modal-autofill-btn {
+  background: var(--nr-primary);
+  color: #fff;
+  border: none;
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nr-modal-autofill-btn:hover {
+  background: var(--nr-primary-hover);
+}
+
+/* 6. Toast Notification */
+#nine-reload-toast {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 999999;
+  background: var(--nr-bg-elevated);
+  border: 1px solid var(--nr-primary-border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--nr-text-main);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-8px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+#nine-reload-toast.show {
+  opacity: 1;
+  transform: translateY(0);
+}
