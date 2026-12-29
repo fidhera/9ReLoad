@@ -1,21 +1,53 @@
 /**
- * 9ReLoad Content Script v1.1.0
- * Fitur: Auto-Test, Vault API Key, Auto-Fill, Bersihkan Model Gagal (Anti-Lag Engine)
+ * 9ReLoad Content Script v1.2.0
+ * Fitur: Smart Filter, Quota Guard (Sequential + Circuit Breaker 429),
+ * Persistent Cache & Passive Capture, Error Classification, Latency Tracking (Anti-Lag Engine)
  */
 
 (function () {
   if (window.__NINE_RELOAD_LOADED__) return;
   window.__NINE_RELOAD_LOADED__ = true;
 
+  const STORAGE_CACHE_KEY = 'reload_v12_model_cache';
+  const STORAGE_SETTINGS_KEY = 'reload_v12_settings';
+  const PRESET_FREE_TIER_EXCLUDE = ':batch,:tee,tts,transcribe,lyria,robotics,embed,live,image,audio';
+
+  const DEFAULT_SETTINGS = {
+    global: {
+      includeKeywords: '',
+      excludeKeywords: PRESET_FREE_TIER_EXCLUDE,
+      hideNonMatching: true,
+      skipAlreadyGreen: true,
+      skipPermBlacklist: true,
+      delayMs: 3000,
+      circuitBreakerLimit: 2
+    },
+    perProvider: {
+      openrouter: {
+        includeKeywords: ':free',
+        delayMs: 3000
+      },
+      gemini: {
+        includeKeywords: '',
+        delayMs: 8000
+      }
+    }
+  };
+
   // State Engine
   const state = {
-    isRunning: false,
+    isRunning: false, // Anti-collision lock: Batch Test vs Passive Capture
     isPaused: false,
     mode: 'untested', // 'untested' | 'failed' | 'all'
-    delayMs: 800,
-    timeoutMs: 15000,
+    timeoutMs: 25000,
     queue: [],
     currentIndex: 0,
+    consecutive429: 0,
+    circuitBreakerTriggered: false,
+    activeProviderSlug: '',
+    modelCache: {},
+    settings: null,
+    effectiveSettings: { ...DEFAULT_SETTINGS.global },
     stats: {
       total: 0,
       tested: 0,
@@ -24,6 +56,125 @@
     },
     resultsLog: []
   };
+
+  const passiveMonitoredCards = new WeakSet();
+
+  function getProviderSlug() {
+    const parts = window.location.pathname.split('/').filter(Boolean);
+    return (parts[parts.length - 1] || 'unknown').toLowerCase();
+  }
+
+  function clampDelay(val) {
+    const num = parseInt(val, 10);
+    if (Number.isNaN(num)) return 3000;
+    return Math.min(30000, Math.max(1000, num));
+  }
+
+  function formatRelativeTime(ts) {
+    if (!ts) return '';
+    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 60) return `${diffSec}d lalu`;
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin}m lalu`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `${diffHr}j lalu`;
+    return `${Math.floor(diffHr / 24)}h lalu`;
+  }
+
+  function getSpeedMeta(latencyMs) {
+    if (latencyMs < 1500) return { cls: 'nr-speed-fast', label: 'Cepat' };
+    if (latencyMs <= 4000) return { cls: 'nr-speed-medium', label: 'Sedang' };
+    return { cls: 'nr-speed-slow', label: 'Lambat' };
+  }
+
+  async function loadV12Storage(force = false) {
+    const slug = getProviderSlug();
+    if (!force && state.settings && state.activeProviderSlug === slug) return;
+
+    try {
+      const data = await chrome.storage.local.get([STORAGE_CACHE_KEY, STORAGE_SETTINGS_KEY]);
+      state.modelCache = data[STORAGE_CACHE_KEY] || {};
+
+      let settings = data[STORAGE_SETTINGS_KEY];
+      if (!settings || !settings.global) {
+        settings = {
+          global: { ...DEFAULT_SETTINGS.global },
+          perProvider: { ...DEFAULT_SETTINGS.perProvider }
+        };
+        await chrome.storage.local.set({ [STORAGE_SETTINGS_KEY]: settings });
+      }
+
+      state.settings = settings;
+      state.activeProviderSlug = slug;
+      const override = (settings.perProvider && settings.perProvider[slug]) || {};
+      state.effectiveSettings = {
+        ...DEFAULT_SETTINGS.global,
+        ...settings.global,
+        ...override
+      };
+      state.effectiveSettings.delayMs = clampDelay(state.effectiveSettings.delayMs);
+    } catch (e) {
+      console.error('9ReLoad Storage Load Error:', e);
+    }
+  }
+
+  async function saveProviderSetting(patch) {
+    await loadV12Storage();
+    const slug = getProviderSlug();
+    if (!state.settings.perProvider) state.settings.perProvider = {};
+    state.settings.perProvider[slug] = {
+      ...(state.settings.perProvider[slug] || {}),
+      ...patch
+    };
+    state.effectiveSettings = {
+      ...DEFAULT_SETTINGS.global,
+      ...state.settings.global,
+      ...state.settings.perProvider[slug]
+    };
+    state.effectiveSettings.delayMs = clampDelay(state.effectiveSettings.delayMs);
+
+    try {
+      await chrome.storage.local.set({ [STORAGE_SETTINGS_KEY]: state.settings });
+    } catch (e) {
+      console.error('9ReLoad Settings Save Error:', e);
+    }
+    applyFiltersAndRehydration();
+    refreshCounts();
+  }
+
+  async function saveModelCacheEntry(providerSlug, entry) {
+    try {
+      const data = await chrome.storage.local.get(STORAGE_CACHE_KEY);
+      const cache = data[STORAGE_CACHE_KEY] || {};
+      if (!cache[providerSlug]) cache[providerSlug] = {};
+      cache[providerSlug][entry.modelId] = entry;
+      state.modelCache = cache;
+      await chrome.storage.local.set({ [STORAGE_CACHE_KEY]: cache });
+    } catch (e) {
+      console.error('9ReLoad Cache Save Error:', e);
+    }
+  }
+
+  async function resetProviderCache() {
+    const slug = getProviderSlug();
+    try {
+      const data = await chrome.storage.local.get(STORAGE_CACHE_KEY);
+      const cache = data[STORAGE_CACHE_KEY] || {};
+      delete cache[slug];
+      state.modelCache = cache;
+      await chrome.storage.local.set({ [STORAGE_CACHE_KEY]: cache });
+
+      document.querySelectorAll('.nr-status-success, .nr-status-temp_error, .nr-status-perm_error')
+        .forEach(el => el.classList.remove('nr-status-success', 'nr-status-temp_error', 'nr-status-perm_error'));
+      document.querySelectorAll('.nr-cache-badge').forEach(el => el.remove());
+
+      applyFiltersAndRehydration();
+      refreshCounts();
+      showToast(`Cache provider "${slug}" berhasil direset`, 'delete_history');
+    } catch (e) {
+      console.error('9ReLoad Cache Reset Error:', e);
+    }
+  }
 
   // Toast System (Tema Oranye & Material Symbols)
   let toastEl = null;
@@ -41,16 +192,16 @@
     clearTimeout(toastEl._timer);
     toastEl._timer = setTimeout(() => {
       toastEl.classList.remove('show');
-    }, 2800);
+    }, 3200);
   }
 
   // Deteksi Seluruh Baris Model di Bagian "Available Models"
   function getModelRows() {
     const buttons = Array.from(document.querySelectorAll('button')).filter(btn => {
       const text = btn.innerText || btn.textContent || '';
-      const hasScienceIcon = text.includes('science') || 
+      const hasScienceIcon = text.includes('science') ||
                              Boolean(btn.querySelector('.material-symbols-outlined')?.textContent?.includes('science'));
-      
+
       const parentWrap = btn.closest('.group\\/btn') || btn.parentElement;
       const tooltip = parentWrap?.querySelector('span')?.textContent?.trim();
       const hasTestTooltip = tooltip === 'Test';
@@ -62,9 +213,9 @@
     const seenCards = new Set();
 
     for (const btn of buttons) {
-      let card = btn.closest('.flex.items-center.gap-3.p-3.rounded-lg') ||
-                 btn.closest('[class*="rounded-lg"][class*="border"]') ||
-                 btn.parentElement?.parentElement?.parentElement?.parentElement;
+      const card = btn.closest('.flex.items-center.gap-3.p-3.rounded-lg') ||
+                   btn.closest('[class*="rounded-lg"][class*="border"]') ||
+                   btn.parentElement?.parentElement?.parentElement?.parentElement;
 
       if (card && !seenCards.has(card)) {
         seenCards.add(card);
@@ -79,6 +230,12 @@
           getCode: () => {
             const code = card.querySelector('code');
             return code ? code.textContent.trim() : '';
+          },
+          getModelId: () => {
+            const code = card.querySelector('code');
+            if (code && code.textContent.trim()) return code.textContent.trim();
+            const p = card.querySelector('p.text-sm.font-medium, p.truncate');
+            return p ? p.textContent.trim() : 'Unknown Model';
           },
           getStatus: () => {
             const iconEl = card.querySelector('.material-symbols-outlined');
@@ -101,9 +258,13 @@
               iconText === 'error' ||
               iconText === 'cancel' ||
               iconText === 'close' ||
+              iconText === 'warning' ||
               cardClass.includes('border-red') ||
+              cardClass.includes('border-amber') ||
+              cardClass.includes('border-yellow') ||
               iconStyle.includes('239, 68, 68') ||
-              iconStyle.includes('#ef4444')
+              iconStyle.includes('#ef4444') ||
+              iconStyle.includes('245, 158, 11')
             ) {
               return 'failed';
             }
@@ -122,27 +283,197 @@
     return rows;
   }
 
+  // F4: Klasifikasi Error (success | temp_error | perm_error)
+  function classifyCardResult(card, rawResult) {
+    if (rawResult === 'passed') {
+      return { status: 'success', httpCode: 200 };
+    }
+
+    const titles = Array.from(card.querySelectorAll('[title]')).map(el => el.getAttribute('title') || '').join(' ');
+    const combinedText = `${card.innerText || ''} ${titles}`;
+    const codeMatch = combinedText.match(/\b(200|400|401|402|403|404|429|502|503|504)\b/);
+    const httpCode = codeMatch ? parseInt(codeMatch[1], 10) : (rawResult === 'timeout' ? 504 : 0);
+
+    if (
+      rawResult === 'timeout' ||
+      [429, 502, 503, 504].includes(httpCode) ||
+      /\b(429|502|503|504)\b|timeout|timed out|rate\s*limit|too many requests|unavailable|overloaded/i.test(combinedText)
+    ) {
+      return { status: 'temp_error', httpCode: httpCode || 429 };
+    }
+
+    if (
+      [400, 401, 402, 403, 404].includes(httpCode) ||
+      /\b(400|401|402|403|404)\b|invalid|not\s*found|payment\s*required|unsupported|unauthorized|forbidden/i.test(combinedText)
+    ) {
+      return { status: 'perm_error', httpCode: httpCode || 400 };
+    }
+
+    const cardClass = card.className || '';
+    if (cardClass.includes('border-amber') || cardClass.includes('border-yellow')) {
+      return { status: 'temp_error', httpCode: httpCode || 429 };
+    }
+
+    return { status: 'perm_error', httpCode: httpCode || 400 };
+  }
+
+  // F1: Smart Filter Engine
+  function parseKeywords(str) {
+    return (str || '')
+      .split(',')
+      .map(s => s.trim().toLowerCase())
+      .filter(Boolean);
+  }
+
+  function matchesKeywordFilter(modelId, includeKeywords, excludeKeywords) {
+    const idLower = (modelId || '').toLowerCase();
+    const includes = parseKeywords(includeKeywords);
+    const excludes = parseKeywords(excludeKeywords);
+
+    if (includes.length > 0 && !includes.some(kw => idLower.includes(kw))) {
+      return false;
+    }
+    if (excludes.length > 0 && excludes.some(kw => idLower.includes(kw))) {
+      return false;
+    }
+    return true;
+  }
+
   // Ambil Info Provider Saat Ini (Nama & Base URL)
   function getCurrentProviderInfo() {
     const titleEl = document.querySelector('h1.text-2xl, h1.truncate');
     const urlEl = document.querySelector('p.break-all');
-    let providerName = titleEl ? titleEl.textContent.trim() : '';
-    let baseUrl = urlEl ? urlEl.textContent.replace(/Chat Completions ·\s*/i, '').trim() : '';
+    const providerName = titleEl ? titleEl.textContent.trim() : '';
+    const baseUrl = urlEl ? urlEl.textContent.replace(/Chat Completions ·\s*/i, '').trim() : '';
 
     return { providerName, baseUrl };
   }
 
-  // Cek apakah layout halaman menggunakan grid kanan-kiri (flex-wrap / sm:w-auto) yang mendukung test serentak
-  function isParallelGridSupported(rows = null) {
-    const list = rows || getModelRows();
-    if (list.length === 0) return false;
-    return list.some(r => r.card.className.includes('sm:w-auto') || Boolean(r.card.closest('.flex-wrap')));
+  // F3: DOM Re-Hydration + Visual Hide
+  function applyFiltersAndRehydration() {
+    const rows = getModelRows();
+    if (rows.length === 0) return;
+
+    const slug = getProviderSlug();
+    const providerCache = state.modelCache[slug] || {};
+    const cfg = state.effectiveSettings;
+
+    for (const row of rows) {
+      const modelId = row.getModelId();
+      const keywordOk = matchesKeywordFilter(modelId, cfg.includeKeywords, cfg.excludeKeywords);
+
+      if (cfg.hideNonMatching && !keywordOk) {
+        row.card.classList.add('nr-card-hidden');
+      } else {
+        row.card.classList.remove('nr-card-hidden');
+      }
+
+      const entry = providerCache[modelId];
+      row.card.classList.remove('nr-status-success', 'nr-status-temp_error', 'nr-status-perm_error');
+      const oldBadge = row.card.querySelector('.nr-cache-badge');
+
+      if (entry && entry.status) {
+        row.card.classList.add(`nr-status-${entry.status}`);
+
+        const iconChar = entry.status === 'success' ? '✓' : entry.status === 'temp_error' ? '⚠' : '✕';
+        const latencyMs = typeof entry.latencyMs === 'number' ? entry.latencyMs : 0;
+        const speed = getSpeedMeta(latencyMs);
+        const relTime = formatRelativeTime(entry.testedAt);
+
+        const badgeEl = oldBadge || document.createElement('span');
+        badgeEl.className = `nr-cache-badge nr-badge-${entry.status}`;
+        badgeEl.innerHTML = `
+          <span>${iconChar}</span>
+          <span class="${speed.cls}">${latencyMs}ms (${speed.label})</span>
+          ${relTime ? `<span>• ${relTime}</span>` : ''}
+        `;
+
+        if (!oldBadge) {
+          const textCol = row.card.querySelector('.flex.min-w-0.flex-1.flex-col') || row.card;
+          textCol.appendChild(badgeEl);
+        }
+      } else if (oldBadge) {
+        oldBadge.remove();
+      }
+    }
   }
 
-  // Menguji satu model secara asynchronous
-  async function testSingleModel(modelItem, { parallel = false } = {}) {
-    const { card, btn, getName, getCode, getStatus } = modelItem;
+  // F3: Passive Capture (Event Delegation pada kontainer daftar model)
+  function bindPassiveCapture(rows) {
+    const list = rows || getModelRows();
+    if (list.length === 0) return;
+
+    const container = list[0].card.parentElement;
+    if (!container || container.dataset.nrPassiveBound === '1') return;
+    container.dataset.nrPassiveBound = '1';
+
+    container.addEventListener('click', (e) => {
+      // Anti-Collision Lock: abaikan klik programatik dari Batch Test
+      if (state.isRunning) return;
+
+      const btn = e.target.closest('button');
+      if (!btn) return;
+
+      const text = btn.innerText || btn.textContent || '';
+      const hasScienceIcon = text.includes('science') ||
+                             Boolean(btn.querySelector('.material-symbols-outlined')?.textContent?.includes('science'));
+      const parentWrap = btn.closest('.group\\/btn') || btn.parentElement;
+      const tooltip = parentWrap?.querySelector('span')?.textContent?.trim();
+      if (!hasScienceIcon && tooltip !== 'Test') return;
+
+      const card = btn.closest('.flex.items-center.gap-3.p-3.rounded-lg') ||
+                   btn.closest('[class*="rounded-lg"][class*="border"]') ||
+                   btn.parentElement?.parentElement?.parentElement?.parentElement;
+      if (!card || passiveMonitoredCards.has(card)) return;
+
+      const row = getModelRows().find(r => r.card === card);
+      if (!row) return;
+
+      passiveMonitoredCards.add(card);
+      const startTime = performance.now();
+      const slug = getProviderSlug();
+      const modelId = row.getModelId();
+
+      const pollId = setInterval(async () => {
+        if (state.isRunning) {
+          clearInterval(pollId);
+          passiveMonitoredCards.delete(card);
+          return;
+        }
+
+        const current = row.getStatus();
+        const elapsed = performance.now() - startTime;
+
+        if (current === 'passed' || current === 'failed' || elapsed >= 60000) {
+          clearInterval(pollId);
+          passiveMonitoredCards.delete(card);
+
+          const rawResult = (current === 'passed' || current === 'failed') ? current : 'timeout';
+          const latencyMs = Math.round(elapsed);
+          const { status, httpCode } = classifyCardResult(card, rawResult);
+
+          await saveModelCacheEntry(slug, {
+            provider: slug,
+            modelId,
+            status,
+            httpCode,
+            latencyMs,
+            testedAt: Date.now()
+          });
+
+          applyFiltersAndRehydration();
+          refreshCounts();
+        }
+      }, 250);
+    });
+  }
+
+  // Menguji satu model secara asynchronous & sekuensial (F2 + F3 + F4 + F5)
+  async function testSingleModel(modelItem, isLastItem = false) {
+    const { card, btn, getName, getCode, getModelId, getStatus } = modelItem;
     const modelName = getName();
+    const modelId = getModelId();
+    const slug = getProviderSlug();
 
     card.classList.add('nr-row-active-test');
     let badge = card.querySelector('.nr-active-badge');
@@ -153,16 +484,15 @@
       card.appendChild(badge);
     }
 
-    if (!parallel) {
-      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      updateDockStatus(`Menguji: ${modelName}`);
-    }
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    updateDockStatus(`Menguji: ${modelName}`);
 
+    const startTime = performance.now();
     btn.click();
 
     const result = await new Promise(resolve => {
       let resolved = false;
-      const startTime = Date.now();
+      const startMs = Date.now();
 
       const finish = (val) => {
         if (resolved) return;
@@ -190,7 +520,7 @@
         const current = getStatus();
         if (current === 'passed' || current === 'failed') {
           finish(current);
-        } else if (Date.now() - startTime >= state.timeoutMs) {
+        } else if (Date.now() - startMs >= state.timeoutMs) {
           finish('timeout');
         }
       }, 250);
@@ -200,48 +530,104 @@
     if (badge) badge.remove();
     if (result === 'stopped') return;
 
-    const finalStatus = (result === 'passed') ? 'passed' : 'failed';
+    const latencyMs = Math.round(performance.now() - startTime);
+    const { status, httpCode } = classifyCardResult(card, result);
+
+    // F3: Incremental Save segera setelah 1 model selesai
+    await saveModelCacheEntry(slug, {
+      provider: slug,
+      modelId,
+      status,
+      httpCode,
+      latencyMs,
+      testedAt: Date.now()
+    });
+
     state.resultsLog.push({
       name: modelName,
       code: getCode(),
-      status: finalStatus,
+      status: status === 'success' ? 'passed' : 'failed',
+      classifiedStatus: status,
+      httpCode,
+      latencyMs,
       rawResult: result,
       time: new Date().toLocaleTimeString()
     });
 
-    if (finalStatus === 'passed') {
+    if (status === 'success') {
       state.stats.passed++;
+      state.consecutive429 = 0;
     } else {
       state.stats.failed++;
+      const is429 = httpCode === 429 || /429|rate\s*limit|too many requests/i.test(card.innerText || '');
+      if (is429) {
+        state.consecutive429++;
+        const limit = state.effectiveSettings.circuitBreakerLimit || 2;
+        if (state.consecutive429 >= limit) {
+          state.isPaused = true;
+          state.circuitBreakerTriggered = true;
+          showCircuitBreakerBanner(limit);
+          showToast(`Auto-Paused: Rate limit (429) terdeteksi ${limit}x beruntun.`, 'warning');
+        }
+      }
     }
     state.stats.tested++;
 
+    applyFiltersAndRehydration();
     updateAllUI();
+    refreshCounts();
 
-    if (!parallel && state.delayMs > 0) {
-      await new Promise(r => setTimeout(r, state.delayMs));
+    const delayMs = clampDelay(state.effectiveSettings.delayMs);
+    if (!isLastItem && state.isRunning && delayMs > 0) {
+      await new Promise(r => setTimeout(r, delayMs));
     }
   }
 
-  function getTargetRows() {
+  function showCircuitBreakerBanner(limit = 2) {
+    const banner = document.getElementById('nr-cb-banner');
+    if (banner) {
+      banner.classList.add('show');
+      const textEl = banner.querySelector('.nr-cb-text');
+      if (textEl) {
+        textEl.textContent = `Auto-Paused: Rate limit (429) terdeteksi ${limit}x beruntun. Tunggu sejenak lalu lanjutkan manual.`;
+      }
+    }
+  }
+
+  function hideCircuitBreakerBanner() {
+    const banner = document.getElementById('nr-cb-banner');
+    if (banner) banner.classList.remove('show');
+  }
+
+  function getTargetRows({ retryYellowOnly = false } = {}) {
     const allRows = getModelRows();
-    if (allRows.length === 0) {
-      showToast('Tidak ada tombol test model di halaman ini', 'error');
-      return null;
+    if (allRows.length === 0) return [];
+
+    const slug = getProviderSlug();
+    const providerCache = state.modelCache[slug] || {};
+    const cfg = state.effectiveSettings;
+
+    if (retryYellowOnly) {
+      return allRows.filter(r => providerCache[r.getModelId()]?.status === 'temp_error');
     }
 
-    let targets = allRows;
-    if (state.mode === 'untested') {
-      targets = allRows.filter(r => r.getStatus() === 'untested');
-    } else if (state.mode === 'failed') {
-      targets = allRows.filter(r => r.getStatus() === 'failed');
-    }
+    return allRows.filter(r => {
+      const modelId = r.getModelId();
+      if (!matchesKeywordFilter(modelId, cfg.includeKeywords, cfg.excludeKeywords)) {
+        return false;
+      }
 
-    if (targets.length === 0) {
-      showToast(`Semua model sudah selesai (Filter: ${state.mode})`, 'check_circle');
-      return null;
-    }
-    return targets;
+      const cached = providerCache[modelId];
+      if (cfg.skipAlreadyGreen && cached?.status === 'success') return false;
+      if (cfg.skipPermBlacklist && cached?.status === 'perm_error') return false;
+
+      if (state.mode === 'untested') {
+        return r.getStatus() === 'untested';
+      } else if (state.mode === 'failed') {
+        return r.getStatus() === 'failed' || cached?.status === 'temp_error' || cached?.status === 'perm_error';
+      }
+      return true;
+    });
   }
 
   function initBatchState(targets) {
@@ -249,6 +635,9 @@
     state.currentIndex = 0;
     state.isRunning = true;
     state.isPaused = false;
+    state.consecutive429 = 0;
+    state.circuitBreakerTriggered = false;
+    hideCircuitBreakerBanner();
     state.stats.total = targets.length;
     state.stats.tested = 0;
     state.stats.passed = 0;
@@ -262,6 +651,7 @@
     state.isRunning = false;
     state.isPaused = false;
     updateAllUI();
+    refreshCounts();
     updateDockStatus(wasRunning ? 'Batch test selesai' : 'Pengujian dihentikan');
 
     if (wasRunning) {
@@ -270,18 +660,32 @@
     }
   }
 
-  // Batch Test Loop (Otomatis serentak di layout kanan-kiri, berurutan di layout list vertikal)
-  async function startAutoTest() {
+  // F2: Batch Test Loop (Strict Sequential — Maksimal 1 model dalam satu waktu)
+  async function startAutoTest(options = {}) {
     if (state.isRunning) return;
-    if (isParallelGridSupported()) {
-      return startParallelTest();
+    await loadV12Storage();
+
+    const retryYellowOnly = Boolean(options && options.retryYellowOnly);
+    const allRows = getModelRows();
+    if (allRows.length === 0) {
+      showToast('Tidak ada tombol test model di halaman ini', 'error');
+      return;
     }
 
-    const targets = getTargetRows();
-    if (!targets) return;
+    const targets = getTargetRows({ retryYellowOnly });
+    if (targets.length === 0) {
+      showToast(
+        retryYellowOnly ? 'Tidak ada model kuning (temp_error) untuk di-retry' : 'Tidak ada target model yang lolos filter',
+        'info'
+      );
+      return;
+    }
 
     initBatchState(targets);
-    showToast(`Memulai batch test: ${targets.length} model`, 'play_arrow');
+    showToast(
+      retryYellowOnly ? `Retry Kuning: ${targets.length} model` : `Memulai batch test: ${targets.length} model`,
+      'play_arrow'
+    );
 
     while (state.currentIndex < state.queue.length) {
       if (!state.isRunning) break;
@@ -290,10 +694,12 @@
         if (!state.isRunning) break;
         await new Promise(r => setTimeout(r, 200));
       }
+      if (!state.isRunning) break;
 
       const item = state.queue[state.currentIndex];
+      const isLast = state.currentIndex === state.queue.length - 1;
       try {
-        await testSingleModel(item);
+        await testSingleModel(item, isLast);
       } catch (err) {
         console.error('9ReLoad Error:', err);
       }
@@ -304,30 +710,14 @@
     finishBatchRun();
   }
 
-  // Parallel Batch Test (Serentak untuk tampilan model detail kanan-kiri)
-  async function startParallelTest() {
-    if (state.isRunning) return;
-    const targets = getTargetRows();
-    if (!targets) return;
-
-    initBatchState(targets);
-    updateDockStatus(`Menguji serentak: ${targets.length} model`);
-    showToast(`Menguji serentak ${targets.length} model...`, 'bolt');
-
-    await Promise.all(
-      targets.map(item =>
-        testSingleModel(item, { parallel: true }).catch(err => {
-          console.error('9ReLoad Parallel Error:', err);
-        })
-      )
-    );
-
-    finishBatchRun();
-  }
-
   function pauseAutoTest() {
     if (!state.isRunning) return;
     state.isPaused = !state.isPaused;
+    if (!state.isPaused) {
+      state.consecutive429 = 0;
+      state.circuitBreakerTriggered = false;
+      hideCircuitBreakerBanner();
+    }
     updateAllUI();
     showToast(state.isPaused ? 'Pengujian dijeda' : 'Melanjutkan pengujian', 'pause');
   }
@@ -335,6 +725,9 @@
   function stopAutoTest() {
     state.isRunning = false;
     state.isPaused = false;
+    state.consecutive429 = 0;
+    state.circuitBreakerTriggered = false;
+    hideCircuitBreakerBanner();
     document.querySelectorAll('.nr-row-active-test').forEach(el => el.classList.remove('nr-row-active-test'));
     document.querySelectorAll('.nr-active-badge').forEach(el => el.remove());
     updateAllUI();
@@ -366,25 +759,40 @@
     }
   }
 
-  // Fitur 4: Bersihkan / Hapus Model Gagal Secara Otomatis
+  // Fitur 4: Bersihkan / Hapus Model Gagal Secara Aman (Hanya perm_error Merah; lindungi temp_error Kuning)
   async function cleanFailedModels() {
+    await loadV12Storage();
+    const slug = getProviderSlug();
+    const providerCache = state.modelCache[slug] || {};
     const allRows = getModelRows();
-    const failedRows = allRows.filter(r => r.getStatus() === 'failed');
 
-    if (failedRows.length === 0) {
-      showToast('Tidak ada model gagal untuk dihapus', 'info');
+    const permFailedRows = allRows.filter(r => {
+      const modelId = r.getModelId();
+      const cached = providerCache[modelId];
+      if (cached) {
+        return cached.status === 'perm_error';
+      }
+      if (r.getStatus() === 'failed') {
+        return classifyCardResult(r.card, 'failed').status === 'perm_error';
+      }
+      return false;
+    });
+
+    if (permFailedRows.length === 0) {
+      showToast('Tidak ada model merah (perm_error) untuk dihapus', 'info');
       return;
     }
 
     const { providerName, baseUrl } = getCurrentProviderInfo();
 
-    // 1. Simpan ke Arsip Terlebih Dahulu
+    // 1. Simpan ke Arsip Terlebih Dahulu (100% Backward Compatible v1.1.0)
     try {
       const { nine_reload_archive = [] } = await chrome.storage.local.get('nine_reload_archive');
-      const failedData = failedRows.map(r => ({
+      const failedData = permFailedRows.map(r => ({
         name: r.getName(),
         code: r.getCode(),
         status: 'failed',
+        classifiedStatus: 'perm_error',
         provider: providerName,
         baseUrl: baseUrl,
         archivedAt: new Date().toLocaleString()
@@ -396,14 +804,16 @@
       console.error('Gagal mengarsipkan model gagal:', e);
     }
 
-    showToast(`Mengarsipkan & menghapus ${failedRows.length} model gagal...`, 'delete_sweep');
+    showToast(`Mengarsipkan & menghapus ${permFailedRows.length} model merah (perm_error)...`, 'delete_sweep');
 
-    // 2. Klik Tombol Hapus pada Setiap Baris Gagal
+    // 2. Klik Tombol Hapus pada Setiap Baris perm_error
     let deletedCount = 0;
-    for (const item of failedRows) {
-      // Tombol delete biasanya memiliki title "Remove model" atau icon delete
-      const delBtn = item.card.querySelector('button[title*="Remove"], button.text-red-500, button:has(.material-symbols-outlined:contains("delete"))') ||
-                     Array.from(item.card.querySelectorAll('button')).find(b => b.textContent.includes('delete') || b.querySelector('.material-symbols-outlined')?.textContent === 'delete');
+    for (const item of permFailedRows) {
+      const delBtn = item.card.querySelector('button[title*="Remove"], button[title*="Disable"], button.text-red-500') ||
+                     Array.from(item.card.querySelectorAll('button')).find(b => {
+                       const iconTxt = b.querySelector('.material-symbols-outlined')?.textContent?.trim();
+                       return iconTxt === 'delete' || iconTxt === 'close';
+                     });
 
       if (delBtn) {
         delBtn.click();
@@ -411,14 +821,15 @@
 
         // Cek jika ada dialog konfirmasi penghapusan dari 9Router
         await new Promise(r => setTimeout(r, 150));
-        const confirmBtn = document.querySelector('[role="dialog"] button.bg-red-500, [role="dialog"] button:contains("Delete")');
+        const confirmBtn = document.querySelector('[role="dialog"] button.bg-red-500') ||
+                           Array.from(document.querySelectorAll('[role="dialog"] button')).find(b => /delete|remove|confirm/i.test(b.textContent || ''));
         if (confirmBtn) confirmBtn.click();
 
         await new Promise(r => setTimeout(r, 150));
       }
     }
 
-    showToast(`${deletedCount} model gagal berhasil dihapus dan diarsipkan!`, 'check_circle');
+    showToast(`${deletedCount} model merah dihapus & diarsipkan (model kuning dilindungi)!`, 'check_circle');
     refreshCounts();
   }
 
@@ -520,10 +931,11 @@
 
     const bar = document.createElement('div');
     bar.id = 'nine-reload-inline-bar';
+    const cfg = state.effectiveSettings;
     bar.innerHTML = `
       <span class="nr-brand-badge">
         <span class="material-symbols-outlined text-[15px]">science</span>
-        9ReLoad
+        9ReLoad v1.2
       </span>
       <div class="nr-stat-group">
         <span class="nr-stat-item total">Total: <b id="nr-in-total">0</b></span>
@@ -541,6 +953,10 @@
           <span class="material-symbols-outlined text-[15px]">play_arrow</span>
           <span>Mulai Auto-Test</span>
         </button>
+        <button id="nr-in-retry-yellow" class="nr-btn nr-btn-warning" title="Uji ulang hanya model kuning (temp_error)">
+          <span class="material-symbols-outlined text-[15px]">refresh</span>
+          <span>Retry Kuning (<span id="nr-yellow-count">0</span>)</span>
+        </button>
         <button id="nr-in-pause" class="nr-btn nr-btn-secondary" disabled>
           <span class="material-symbols-outlined text-[15px]">pause</span>
           <span>Jeda</span>
@@ -549,13 +965,55 @@
           <span class="material-symbols-outlined text-[15px]">stop</span>
           <span>Stop</span>
         </button>
-        <button id="nr-in-clean" class="nr-btn nr-btn-danger" style="display:none;" title="Simpan ke Arsip & Hapus Model Merah">
+        <button id="nr-in-clean" class="nr-btn nr-btn-danger" style="display:none;" title="Simpan ke Arsip & Hapus Hanya Model Merah (perm_error)">
           <span class="material-symbols-outlined text-[15px]">delete_sweep</span>
-          <span>Bersihkan Gagal (<span id="nr-failed-count">0</span>)</span>
+          <span>Bersihkan Merah (<span id="nr-failed-count">0</span>)</span>
+        </button>
+        <button id="nr-in-reset-cache" class="nr-btn nr-btn-ghost" title="Hapus cache hasil tes untuk provider ini">
+          <span class="material-symbols-outlined text-[14px]">restart_alt</span>
+          <span>Reset Cache</span>
         </button>
         <button id="nr-in-copy" class="nr-btn-icon" title="Salin Rekap Markdown">
           <span class="material-symbols-outlined text-[16px]">content_copy</span>
         </button>
+      </div>
+      <div class="nr-filter-panel">
+        <div class="nr-filter-row">
+          <div class="nr-input-group">
+            <label for="nr-filter-include">Include:</label>
+            <input id="nr-filter-include" class="nr-input" type="text" placeholder="mis. :free, flash" value="${(cfg.includeKeywords || '').replace(/"/g, '&quot;')}">
+          </div>
+          <div class="nr-input-group">
+            <label for="nr-filter-exclude">Exclude:</label>
+            <input id="nr-filter-exclude" class="nr-input" type="text" placeholder="kata kunci blocklist" value="${(cfg.excludeKeywords || '').replace(/"/g, '&quot;')}">
+          </div>
+          <button id="nr-btn-preset-free" class="nr-btn nr-btn-secondary" title="Isi Exclude dengan preset Free-Tier Chat">
+            Preset Free-Tier Chat
+          </button>
+          <div class="nr-input-group" style="flex:0 0 auto; min-width:auto;">
+            <label for="nr-filter-delay">Delay (ms):</label>
+            <input id="nr-filter-delay" class="nr-input nr-input-sm" type="number" min="1000" max="30000" step="500" value="${clampDelay(cfg.delayMs)}">
+          </div>
+        </div>
+        <div class="nr-filter-row">
+          <label class="nr-toggle-label">
+            <input id="nr-toggle-hide" type="checkbox" ${cfg.hideNonMatching ? 'checked' : ''}>
+            <span>Sembunyikan Non-Target</span>
+          </label>
+          <label class="nr-toggle-label">
+            <input id="nr-toggle-skip-green" type="checkbox" ${cfg.skipAlreadyGreen ? 'checked' : ''}>
+            <span>Skip Hijau</span>
+          </label>
+          <label class="nr-toggle-label">
+            <input id="nr-toggle-skip-red" type="checkbox" ${cfg.skipPermBlacklist ? 'checked' : ''}>
+            <span>Skip Blacklist Merah</span>
+          </label>
+          <span id="nr-dry-run-count" class="nr-dry-run-badge">Target: 0 / 0 model</span>
+        </div>
+      </div>
+      <div id="nr-cb-banner" class="nr-cb-banner">
+        <span class="material-symbols-outlined text-[16px]">warning</span>
+        <span class="nr-cb-text">Auto-Paused: Rate limit (429) terdeteksi 2x beruntun. Tunggu sejenak lalu lanjutkan manual.</span>
       </div>
       <div id="nine-reload-progress-strip">
         <div class="nr-progress-fill-pass" id="nr-strip-pass"></div>
@@ -565,11 +1023,17 @@
 
     headerRow.parentElement.insertBefore(bar, headerRow.nextSibling);
 
-    document.getElementById('nr-in-start').addEventListener('click', startAutoTest);
+    document.getElementById('nr-in-start').addEventListener('click', () => startAutoTest({ retryYellowOnly: false }));
+    document.getElementById('nr-in-retry-yellow').addEventListener('click', () => startAutoTest({ retryYellowOnly: true }));
     document.getElementById('nr-in-pause').addEventListener('click', pauseAutoTest);
     document.getElementById('nr-in-stop').addEventListener('click', stopAutoTest);
+    document.getElementById('nr-in-reset-cache').addEventListener('click', () => {
+      if (confirm(`Reset cache hasil tes untuk provider "${getProviderSlug()}"?`)) {
+        resetProviderCache();
+      }
+    });
     document.getElementById('nr-in-clean').addEventListener('click', () => {
-      if (confirm('Simpan semua model gagal ke Arsip dan hapus dari 9Router?')) {
+      if (confirm('Simpan model merah (perm_error) ke Arsip dan hapus dari 9Router? Model kuning (temp_error) akan tetap dilindungi.')) {
         cleanFailedModels();
       }
     });
@@ -579,9 +1043,9 @@
         return;
       }
       let md = `### Rekap Pengujian Model 9Router (${new Date().toLocaleString()})\n\n`;
-      md += `| No | Nama Model | Kode Endpoint | Status |\n|---|---|---|---|\n`;
+      md += `| No | Nama Model | Kode Endpoint | Status | Latensi |\n|---|---|---|---|---|\n`;
       state.resultsLog.forEach((item, idx) => {
-        md += `| ${idx + 1} | ${item.name} | \`${item.code}\` | ${item.status === 'passed' ? 'Sukses' : 'Gagal'} |\n`;
+        md += `| ${idx + 1} | ${item.name} | \`${item.code}\` | ${item.classifiedStatus || item.status} | ${item.latencyMs || 0}ms |\n`;
       });
       navigator.clipboard.writeText(md).then(() => {
         showToast('Laporan disalin ke clipboard!', 'content_copy');
@@ -593,6 +1057,35 @@
       refreshCounts();
     });
 
+    // F1 & F2 Filter Listeners
+    document.getElementById('nr-filter-include').addEventListener('input', e => {
+      saveProviderSetting({ includeKeywords: e.target.value });
+    });
+    document.getElementById('nr-filter-exclude').addEventListener('input', e => {
+      saveProviderSetting({ excludeKeywords: e.target.value });
+    });
+    document.getElementById('nr-btn-preset-free').addEventListener('click', () => {
+      const exInput = document.getElementById('nr-filter-exclude');
+      if (exInput) exInput.value = PRESET_FREE_TIER_EXCLUDE;
+      saveProviderSetting({ excludeKeywords: PRESET_FREE_TIER_EXCLUDE });
+      showToast('Preset Free-Tier Chat diterapkan', 'filter_alt');
+    });
+    document.getElementById('nr-filter-delay').addEventListener('change', e => {
+      const clamped = clampDelay(e.target.value);
+      e.target.value = clamped;
+      saveProviderSetting({ delayMs: clamped });
+    });
+    document.getElementById('nr-toggle-hide').addEventListener('change', e => {
+      saveProviderSetting({ hideNonMatching: e.target.checked });
+    });
+    document.getElementById('nr-toggle-skip-green').addEventListener('change', e => {
+      saveProviderSetting({ skipAlreadyGreen: e.target.checked });
+    });
+    document.getElementById('nr-toggle-skip-red').addEventListener('change', e => {
+      saveProviderSetting({ skipPermBlacklist: e.target.checked });
+    });
+
+    applyFiltersAndRehydration();
     refreshCounts();
   }
 
@@ -626,7 +1119,7 @@
 
     document.body.appendChild(dock);
 
-    document.getElementById('nr-dock-start').addEventListener('click', startAutoTest);
+    document.getElementById('nr-dock-start').addEventListener('click', () => startAutoTest({ retryYellowOnly: false }));
     document.getElementById('nr-dock-pause').addEventListener('click', pauseAutoTest);
     document.getElementById('nr-dock-stop').addEventListener('click', stopAutoTest);
 
@@ -653,12 +1146,11 @@
 
   function updateAllUI() {
     const inStart = document.getElementById('nr-in-start');
+    const inRetryYellow = document.getElementById('nr-in-retry-yellow');
     const inPause = document.getElementById('nr-in-pause');
     const inStop = document.getElementById('nr-in-stop');
     const inPass = document.getElementById('nr-in-pass');
     const inFail = document.getElementById('nr-in-fail');
-    const inClean = document.getElementById('nr-in-clean');
-    const failedCount = document.getElementById('nr-failed-count');
     const stripPass = document.getElementById('nr-strip-pass');
     const stripFail = document.getElementById('nr-strip-fail');
 
@@ -668,16 +1160,6 @@
 
     if (inPass) inPass.textContent = state.stats.passed;
     if (inFail) inFail.textContent = state.stats.failed;
-
-    // Tampilkan tombol bersihkan jika ada model gagal
-    if (inClean && failedCount) {
-      if (state.stats.failed > 0 && !state.isRunning) {
-        inClean.style.display = 'inline-flex';
-        failedCount.textContent = state.stats.failed;
-      } else {
-        inClean.style.display = 'none';
-      }
-    }
 
     const total = state.stats.total || 1;
     const passPct = (state.stats.passed / total) * 100;
@@ -695,6 +1177,9 @@
       inStop.disabled = !isRunning;
       inPause.querySelector('span:last-child').textContent = isPaused ? 'Lanjut' : 'Jeda';
     }
+    if (inRetryYellow) {
+      inRetryYellow.disabled = isRunning;
+    }
 
     if (dockStart) {
       dockStart.disabled = isRunning;
@@ -705,31 +1190,60 @@
 
   function refreshCounts() {
     const all = getModelRows();
-    let count = all.length;
-    if (state.mode === 'untested') {
-      count = all.filter(r => r.getStatus() === 'untested').length;
-    } else if (state.mode === 'failed') {
-      count = all.filter(r => r.getStatus() === 'failed').length;
-    }
+    const slug = getProviderSlug();
+    const providerCache = state.modelCache[slug] || {};
+    const targets = getTargetRows({ retryYellowOnly: false });
+
     const inTotal = document.getElementById('nr-in-total');
-    if (inTotal) inTotal.textContent = count;
+    if (inTotal) inTotal.textContent = targets.length;
+
+    const dryRunBadge = document.getElementById('nr-dry-run-count');
+    if (dryRunBadge) dryRunBadge.textContent = `Target: ${targets.length} / ${all.length} model`;
+
+    const yellowRows = all.filter(r => providerCache[r.getModelId()]?.status === 'temp_error');
+    const yellowCountEl = document.getElementById('nr-yellow-count');
+    if (yellowCountEl) yellowCountEl.textContent = yellowRows.length;
+
+    const permRows = all.filter(r => {
+      const cached = providerCache[r.getModelId()];
+      if (cached) return cached.status === 'perm_error';
+      if (r.getStatus() === 'failed') return classifyCardResult(r.card, 'failed').status === 'perm_error';
+      return false;
+    });
+    const inClean = document.getElementById('nr-in-clean');
+    const failedCount = document.getElementById('nr-failed-count');
+    if (inClean && failedCount) {
+      if (permRows.length > 0 && !state.isRunning) {
+        inClean.style.display = 'inline-flex';
+        failedCount.textContent = permRows.length;
+      } else {
+        inClean.style.display = 'none';
+      }
+    }
 
     const inStart = document.getElementById('nr-in-start');
     if (inStart) {
-      const isParallel = isParallelGridSupported(all);
       const iconEl = inStart.querySelector('.material-symbols-outlined');
       const labelEl = inStart.querySelector('span:last-child');
-      if (iconEl) iconEl.textContent = isParallel ? 'bolt' : 'play_arrow';
-      if (labelEl) labelEl.textContent = isParallel ? 'Mulai Serentak' : 'Mulai Auto-Test';
+      if (iconEl) iconEl.textContent = 'play_arrow';
+      if (labelEl) labelEl.textContent = 'Mulai Auto-Test';
     }
   }
 
   // ANTI-LAG CONTROLLER:
   // Gunakan throttled interval yang ringan, BUKAN MutationObserver global tanpa batas!
-  function throttledScan() {
+  async function throttledScan() {
+    await loadV12Storage();
     injectInlineToolbar();
     injectFloatingDock();
     checkAddKeyModal();
+
+    const rows = getModelRows();
+    if (rows.length > 0) {
+      bindPassiveCapture(rows);
+      applyFiltersAndRehydration();
+      refreshCounts();
+    }
   }
 
   // Cek pada URL change / SPA Navigation
