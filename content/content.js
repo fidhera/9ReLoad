@@ -935,7 +935,7 @@
     bar.innerHTML = `
       <span class="nr-brand-badge">
         <span class="material-symbols-outlined text-[15px]">science</span>
-        9ReLoad v1.3
+        9ReLoad v1.3.1
       </span>
       <div class="nr-stat-group">
         <span class="nr-stat-item total">Total: <b id="nr-in-total">0</b></span>
@@ -1273,7 +1273,7 @@
       }
       v13State.prefsLoaded = true;
     } catch (e) {
-      console.error('9ReLoad v1.3 Storage Load Error:', e);
+      console.error('9ReLoad v1.3.1 Storage Load Error:', e);
     }
   }
 
@@ -1282,7 +1282,7 @@
     try {
       await chrome.storage.local.set({ [STORAGE_V13_PREFS_KEY]: v13State.prefs });
     } catch (e) {
-      console.error('9ReLoad v1.3 Prefs Save Error:', e);
+      console.error('9ReLoad v1.3.1 Prefs Save Error:', e);
     }
     applyProvidersOverview();
   }
@@ -1322,10 +1322,15 @@
     return { green, yellow, red, lastTestedAt };
   }
 
+  const PIN_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`;
+
   function isProviderCardActive(cardLink) {
-    const text = cardLink.textContent || '';
-    if (/\bno\s+connections?\b/i.test(text)) return false;
-    return /\b(connected|ready)\b/i.test(text);
+    const statusEl = cardLink.querySelector('.flex.min-w-0.items-center.gap-1\\.5.text-xs') || cardLink;
+    const statusText = (statusEl.textContent || '').trim();
+    if (/\bno\s+connections?\b/i.test(statusText)) return false;
+    return /\bconnected\b/i.test(statusText) ||
+      /\bready\b/i.test(statusText) ||
+      Boolean(cardLink.querySelector('.bg-green-500'));
   }
 
   function bindTestAllGuard() {
@@ -1378,8 +1383,9 @@
     const cardLinks = Array.from(document.querySelectorAll('a[href^="/dashboard/providers/"]'));
     if (cardLinks.length === 0) return;
 
-    // Cari section kategori (div.flex.flex-col.gap-4 yang berisi kartu provider)
-    const sections = new Set();
+    // B4: Cari seluruh section kategori (termasuk Custom Providers yang mungkin kosong)
+    const allSections = Array.from(document.querySelectorAll('.flex.flex-col.gap-4'))
+      .filter(sec => Boolean(sec.querySelector('h2')));
     const cardMetaBySlug = new Map();
 
     let visibleCount = 0;
@@ -1394,24 +1400,31 @@
 
       cardMetaBySlug.set(slug, { link, displayName, isActive });
 
-      const section = link.closest('.flex.flex-col.gap-4');
-      if (section) sections.add(section);
+      // B3: Terapkan .nr-prov-hidden ke direct child grid agar tidak menyisakan celah horizontal
+      const grid = link.closest('.grid');
+      if (grid) grid.classList.add('nr-prov-grid');
+      const gridChild = (grid && Array.from(grid.children).find(ch => ch === link || ch.contains(link))) || link;
 
-      // F7: Active Only Filter (CSS class, tanpa detach node React!)
       const shouldHide = v13State.prefs.activeOnly && !isActive && !isPinned;
-      link.classList.toggle('nr-prov-hidden', shouldHide);
+      gridChild.classList.toggle('nr-prov-hidden', shouldHide);
       if (!shouldHide) visibleCount++;
 
-      // F7: Tombol Pin di sudut kartu
+      // B2 & B5: Tombol Pin inline SVG di sudut kanan atas kartu
       const cardInner = link.querySelector('.bg-surface') || link.firstElementChild;
       if (cardInner) {
-        cardInner.classList.add('nr-prov-card-rel');
+        const computedPos = window.getComputedStyle(cardInner).position;
+        if (computedPos !== 'absolute' && computedPos !== 'relative') {
+          cardInner.classList.add('nr-prov-card-rel');
+        } else {
+          cardInner.classList.add('nr-prov-card-rel');
+        }
+
         let pinBtn = cardInner.querySelector('.nr-pin-btn');
         if (!pinBtn) {
           pinBtn = document.createElement('button');
           pinBtn.type = 'button';
           pinBtn.className = 'nr-pin-btn';
-          pinBtn.innerHTML = `<span class="material-symbols-outlined text-[13px]">push_pin</span>`;
+          pinBtn.innerHTML = PIN_SVG;
           pinBtn.addEventListener('click', (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
@@ -1422,18 +1435,15 @@
         pinBtn.dataset.slug = slug;
         pinBtn.classList.toggle('pinned', isPinned);
         pinBtn.title = isPinned ? 'Lepas Pin Provider' : 'Pin Provider ke Quick Access';
-      }
 
-      // F8: Health Badge Ringkas (read-only dari reload_v12_model_cache)
-      const health = getProviderHealthSummary(slug);
-      const textWrap = link.querySelector('.min-w-0');
-      if (textWrap) {
-        let badge = textWrap.querySelector('.nr-prov-health-badge');
+        // B5: Health Badge di baris terpisah bagian bawah cardInner agar tidak menekan judul/status
+        const health = getProviderHealthSummary(slug);
+        let badge = cardInner.querySelector('.nr-health-badge');
         if (health) {
           if (!badge) {
             badge = document.createElement('div');
-            badge.className = 'nr-prov-health-badge';
-            textWrap.appendChild(badge);
+            badge.className = 'nr-health-badge';
+            cardInner.appendChild(badge);
           }
           badge.textContent = `🟢 ${health.green} • 🟡 ${health.yellow} • 🔴 ${health.red}`;
           badge.title = health.lastTestedAt ? `Terakhir dites: ${formatRelativeTime(health.lastTestedAt)}` : 'Hasil tes tersimpan';
@@ -1443,12 +1453,41 @@
       }
     }
 
-    // F7: Collapse Empty Sections
-    for (const sec of sections) {
+    // B3 & B4: Collapse Empty Sections & Empty Grid Notice (termasuk Custom Providers)
+    for (const sec of allSections) {
       const secCards = Array.from(sec.querySelectorAll('a[href^="/dashboard/providers/"]'));
-      const secVisible = secCards.some(c => !c.classList.contains('nr-prov-hidden'));
-      const collapse = v13State.prefs.activeOnly && v13State.prefs.collapseEmptySections && !secVisible;
-      sec.classList.toggle('nr-prov-section-hidden', collapse);
+      const secVisible = secCards.some(c => {
+        const g = c.closest('.grid');
+        const ch = (g && Array.from(g.children).find(el => el === c || el.contains(c))) || c;
+        return !ch.classList.contains('nr-prov-hidden');
+      });
+
+      const secGrid = sec.querySelector('.grid');
+      const customEmptyBox = secCards.length === 0 && !secGrid
+        ? Array.from(sec.children).find(el => !el.querySelector('h2') && !el.classList.contains('nr-empty-section-note'))
+        : null;
+      const contentBox = secGrid || customEmptyBox;
+
+      const isSectionEmpty = v13State.prefs.activeOnly && !secVisible;
+      const shouldCollapseSection = isSectionEmpty && v13State.prefs.collapseEmptySections;
+      const shouldShowEmptyNote = isSectionEmpty && !v13State.prefs.collapseEmptySections;
+
+      sec.classList.toggle('nr-prov-section-hidden', shouldCollapseSection);
+      if (contentBox) {
+        contentBox.classList.toggle('nr-prov-grid-empty', shouldShowEmptyNote);
+      }
+
+      let noteEl = sec.querySelector('.nr-empty-section-note');
+      if (shouldShowEmptyNote) {
+        if (!noteEl) {
+          noteEl = document.createElement('div');
+          noteEl.className = 'nr-empty-section-note';
+          noteEl.textContent = 'Tidak ada provider aktif di kategori ini';
+          sec.appendChild(noteEl);
+        }
+      } else if (noteEl) {
+        noteEl.remove();
+      }
     }
 
     // Update counter & checkbox state di toolbar
@@ -1462,7 +1501,7 @@
     const chkGuard = document.getElementById('nr-prov-guard-testall');
     if (chkGuard) chkGuard.checked = Boolean(v13State.prefs.guardTestAll);
 
-    // F7: Render Pinned Quick Access Bar
+    // B2: Render Pinned Quick Access Bar dengan inline SVG
     const pinnedBar = document.getElementById('nr-pinned-bar');
     if (pinnedBar) {
       const pinned = v13State.prefs.pinnedProviders || [];
@@ -1471,7 +1510,7 @@
         pinnedBar.innerHTML = '';
       } else {
         pinnedBar.style.display = 'flex';
-        pinnedBar.innerHTML = `<span class="nr-pinned-label"><span class="material-symbols-outlined text-[14px]">push_pin</span>Pinned Quick Access:</span>`;
+        pinnedBar.innerHTML = `<span class="nr-pinned-label">${PIN_SVG}<span>Pinned Quick Access:</span></span>`;
         for (const slug of pinned) {
           const meta = cardMetaBySlug.get(slug);
           const health = getProviderHealthSummary(slug);
@@ -1497,8 +1536,9 @@
     await loadV13Storage();
     bindTestAllGuard();
 
-    const firstCard = document.querySelector('a[href^="/dashboard/providers/"]');
-    const firstSection = firstCard?.closest('.flex.flex-col.gap-4');
+    // B4: Sisipkan toolbar tepat di atas section pertama (Custom Providers)
+    const firstSection = Array.from(document.querySelectorAll('.flex.flex-col.gap-4'))
+      .find(sec => Boolean(sec.querySelector('h2')));
     if (!firstSection || !firstSection.parentElement) return;
 
     if (!document.getElementById('nr-providers-toolbar')) {
@@ -1507,7 +1547,7 @@
       toolbar.innerHTML = `
         <span class="nr-brand-badge">
           <span class="material-symbols-outlined text-[15px]">dns</span>
-          9ReLoad Providers
+          9ReLoad v1.3.1
         </span>
         <label class="nr-toggle-label">
           <input id="nr-prov-active-only" type="checkbox">

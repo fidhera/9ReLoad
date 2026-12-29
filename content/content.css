@@ -560,31 +560,54 @@
 }
 
 .nr-prov-hidden,
-.nr-prov-section-hidden {
+.nr-prov-section-hidden,
+.nr-prov-grid-empty {
   display: none !important;
+}
+
+.nr-prov-grid > :has(.nr-prov-hidden) {
+  display: none !important;
+}
+
+.nr-empty-section-note {
+  font-size: 12px;
+  color: var(--nr-text-muted);
+  font-style: italic;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px dashed var(--nr-border);
 }
 
 .nr-prov-card-rel {
   position: relative;
 }
 
+.nr-prov-card-rel > .flex {
+  padding-right: 36px;
+}
+
+.nr-prov-card-rel .rounded-full {
+  white-space: nowrap;
+}
+
 .nr-pin-btn {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 8px;
+  right: 8px;
   z-index: 5;
   background: rgba(24, 24, 31, 0.85);
   border: 1px solid var(--nr-border);
   color: var(--nr-text-muted);
   border-radius: 6px;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
   cursor: pointer;
-  opacity: 0.7;
+  opacity: 0.75;
   transition: opacity 0.15s ease, border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 
@@ -601,17 +624,23 @@
   color: var(--nr-primary);
 }
 
-.nr-prov-health-badge {
+.nr-pin-btn.pinned svg {
+  fill: currentColor;
+}
+
+.nr-health-badge {
   display: inline-flex;
+  flex-wrap: nowrap;
+  white-space: nowrap;
   align-items: center;
   gap: 4px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--nr-text-main);
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--nr-border);
   border-radius: 5px;
-  padding: 1px 6px;
-  margin-top: 4px;
+  padding: 2px 7px;
+  margin-top: 6px;
   width: fit-content;
 }
