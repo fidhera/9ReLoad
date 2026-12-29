@@ -200,7 +200,7 @@
     const buttons = Array.from(document.querySelectorAll('button')).filter(btn => {
       const text = btn.innerText || btn.textContent || '';
       const hasScienceIcon = text.includes('science') ||
-                             Boolean(btn.querySelector('.material-symbols-outlined')?.textContent?.includes('science'));
+        Boolean(btn.querySelector('.material-symbols-outlined')?.textContent?.includes('science'));
 
       const parentWrap = btn.closest('.group\\/btn') || btn.parentElement;
       const tooltip = parentWrap?.querySelector('span')?.textContent?.trim();
@@ -214,8 +214,8 @@
 
     for (const btn of buttons) {
       const card = btn.closest('.flex.items-center.gap-3.p-3.rounded-lg') ||
-                   btn.closest('[class*="rounded-lg"][class*="border"]') ||
-                   btn.parentElement?.parentElement?.parentElement?.parentElement;
+        btn.closest('[class*="rounded-lg"][class*="border"]') ||
+        btn.parentElement?.parentElement?.parentElement?.parentElement;
 
       if (card && !seenCards.has(card)) {
         seenCards.add(card);
@@ -416,14 +416,14 @@
 
       const text = btn.innerText || btn.textContent || '';
       const hasScienceIcon = text.includes('science') ||
-                             Boolean(btn.querySelector('.material-symbols-outlined')?.textContent?.includes('science'));
+        Boolean(btn.querySelector('.material-symbols-outlined')?.textContent?.includes('science'));
       const parentWrap = btn.closest('.group\\/btn') || btn.parentElement;
       const tooltip = parentWrap?.querySelector('span')?.textContent?.trim();
       if (!hasScienceIcon && tooltip !== 'Test') return;
 
       const card = btn.closest('.flex.items-center.gap-3.p-3.rounded-lg') ||
-                   btn.closest('[class*="rounded-lg"][class*="border"]') ||
-                   btn.parentElement?.parentElement?.parentElement?.parentElement;
+        btn.closest('[class*="rounded-lg"][class*="border"]') ||
+        btn.parentElement?.parentElement?.parentElement?.parentElement;
       if (!card || passiveMonitoredCards.has(card)) return;
 
       const row = getModelRows().find(r => r.card === card);
@@ -810,10 +810,10 @@
     let deletedCount = 0;
     for (const item of permFailedRows) {
       const delBtn = item.card.querySelector('button[title*="Remove"], button[title*="Disable"], button.text-red-500') ||
-                     Array.from(item.card.querySelectorAll('button')).find(b => {
-                       const iconTxt = b.querySelector('.material-symbols-outlined')?.textContent?.trim();
-                       return iconTxt === 'delete' || iconTxt === 'close';
-                     });
+        Array.from(item.card.querySelectorAll('button')).find(b => {
+          const iconTxt = b.querySelector('.material-symbols-outlined')?.textContent?.trim();
+          return iconTxt === 'delete' || iconTxt === 'close';
+        });
 
       if (delBtn) {
         delBtn.click();
@@ -822,7 +822,7 @@
         // Cek jika ada dialog konfirmasi penghapusan dari 9Router
         await new Promise(r => setTimeout(r, 150));
         const confirmBtn = document.querySelector('[role="dialog"] button.bg-red-500') ||
-                           Array.from(document.querySelectorAll('[role="dialog"] button')).find(b => /delete|remove|confirm/i.test(b.textContent || ''));
+          Array.from(document.querySelectorAll('[role="dialog"] button')).find(b => /delete|remove|confirm/i.test(b.textContent || ''));
         if (confirmBtn) confirmBtn.click();
 
         await new Promise(r => setTimeout(r, 150));
@@ -837,9 +837,9 @@
   function handleAutoFillModal(data) {
     // Cari modal aktif
     const modal = document.querySelector('[role="dialog"]') ||
-                  document.querySelector('.fixed.inset-0') ||
-                  document.querySelector('.bg-surface.border.rounded-\\[14px\\]') ||
-                  document.body;
+      document.querySelector('.fixed.inset-0') ||
+      document.querySelector('.bg-surface.border.rounded-\\[14px\\]') ||
+      document.body;
 
     if (!modal) return;
 
@@ -935,7 +935,7 @@
     bar.innerHTML = `
       <span class="nr-brand-badge">
         <span class="material-symbols-outlined text-[15px]">science</span>
-        9ReLoad v1.2
+        9ReLoad v1.3
       </span>
       <div class="nr-stat-group">
         <span class="nr-stat-item total">Total: <b id="nr-in-total">0</b></span>
@@ -1230,9 +1230,330 @@
     }
   }
 
+  // ============================================================================
+  // v1.3.0: PROVIDERS OVERVIEW MANAGER (F7, F8, F11)
+  // Isolasi Ketat: Hanya aktif pada route exact /dashboard/providers
+  // ============================================================================
+  const STORAGE_V13_PREFS_KEY = 'reload_v13_providers_prefs';
+  const DEFAULT_V13_PREFS = {
+    activeOnly: false,
+    collapseEmptySections: true,
+    pinnedProviders: [],
+    guardTestAll: true
+  };
+
+  const v13State = {
+    prefs: { ...DEFAULT_V13_PREFS },
+    prefsLoaded: false,
+    oneShotTestAllBypass: false,
+    guardBound: false
+  };
+
+  function isProvidersOverviewRoute() {
+    const path = window.location.pathname.replace(/\/+$/, '');
+    return path === '/dashboard/providers';
+  }
+
+  async function loadV13Storage() {
+    try {
+      const data = await chrome.storage.local.get([STORAGE_V13_PREFS_KEY, STORAGE_CACHE_KEY]);
+      if (data[STORAGE_CACHE_KEY]) {
+        state.modelCache = data[STORAGE_CACHE_KEY];
+      }
+      const saved = data[STORAGE_V13_PREFS_KEY];
+      if (!saved) {
+        v13State.prefs = { ...DEFAULT_V13_PREFS, pinnedProviders: [] };
+        await chrome.storage.local.set({ [STORAGE_V13_PREFS_KEY]: v13State.prefs });
+      } else {
+        v13State.prefs = {
+          ...DEFAULT_V13_PREFS,
+          ...saved,
+          pinnedProviders: Array.isArray(saved.pinnedProviders) ? saved.pinnedProviders : []
+        };
+      }
+      v13State.prefsLoaded = true;
+    } catch (e) {
+      console.error('9ReLoad v1.3 Storage Load Error:', e);
+    }
+  }
+
+  async function saveV13Prefs(patch) {
+    v13State.prefs = { ...v13State.prefs, ...patch };
+    try {
+      await chrome.storage.local.set({ [STORAGE_V13_PREFS_KEY]: v13State.prefs });
+    } catch (e) {
+      console.error('9ReLoad v1.3 Prefs Save Error:', e);
+    }
+    applyProvidersOverview();
+  }
+
+  function extractProviderSlugFromHref(href) {
+    if (!href) return '';
+    const parts = href.split('?')[0].split('/').filter(Boolean);
+    return (parts[parts.length - 1] || '').toLowerCase();
+  }
+
+  function normalizeProviderNameToSlug(name) {
+    const lower = (name || '').toLowerCase();
+    if (lower.includes('gemini')) return 'gemini';
+    if (lower.includes('opencode free')) return 'opencode-free';
+    if (lower.includes('openrouter')) return 'openrouter';
+    return lower.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  }
+
+  function getProviderHealthSummary(slug) {
+    const cache = (state.modelCache && state.modelCache[slug]) || null;
+    if (!cache) return null;
+    const entries = Object.values(cache);
+    if (entries.length === 0) return null;
+
+    let green = 0;
+    let yellow = 0;
+    let red = 0;
+    let lastTestedAt = 0;
+
+    for (const item of entries) {
+      if (item.status === 'success') green++;
+      else if (item.status === 'temp_error') yellow++;
+      else if (item.status === 'perm_error') red++;
+      if (item.testedAt && item.testedAt > lastTestedAt) lastTestedAt = item.testedAt;
+    }
+
+    return { green, yellow, red, lastTestedAt };
+  }
+
+  function isProviderCardActive(cardLink) {
+    const text = cardLink.textContent || '';
+    if (/\bno\s+connections?\b/i.test(text)) return false;
+    return /\b(connected|ready)\b/i.test(text);
+  }
+
+  function bindTestAllGuard() {
+    if (v13State.guardBound) return;
+    v13State.guardBound = true;
+
+    document.addEventListener('click', (e) => {
+      if (!isProvidersOverviewRoute()) return;
+      if (!v13State.prefs.guardTestAll || v13State.oneShotTestAllBypass) return;
+
+      const btn = e.target.closest('button');
+      if (!btn) return;
+
+      const btnText = (btn.textContent || '').trim();
+      const titleAttr = btn.getAttribute('title') || '';
+      const ariaAttr = btn.getAttribute('aria-label') || '';
+      const isTestAll = btnText.includes('Test All') ||
+        /test\s+all/i.test(titleAttr) ||
+        /test\s+all/i.test(ariaAttr);
+      if (!isTestAll) return;
+
+      e.preventDefault();
+      e.stopImmediatePropagation();
+
+      const ok = confirm(
+        "⚠️ Safety Guard 9ReLoad: Menjalankan 'Test All' di semua provider sekaligus berisiko menghabiskan kuota RPM/RPD Free Tier dan memicu error 429. Tetap lanjutkan?"
+      );
+      if (ok) {
+        v13State.oneShotTestAllBypass = true;
+        try {
+          btn.click();
+        } finally {
+          v13State.oneShotTestAllBypass = false;
+        }
+      }
+    }, true);
+  }
+
+  function togglePinProvider(slug) {
+    const current = v13State.prefs.pinnedProviders || [];
+    const exists = current.includes(slug);
+    const next = exists ? current.filter(s => s !== slug) : [...current, slug];
+    saveV13Prefs({ pinnedProviders: next });
+    showToast(exists ? `Pin "${slug}" dilepas` : `Provider "${slug}" di-pin`, 'push_pin');
+  }
+
+  function applyProvidersOverview() {
+    if (!isProvidersOverviewRoute()) return;
+
+    const cardLinks = Array.from(document.querySelectorAll('a[href^="/dashboard/providers/"]'));
+    if (cardLinks.length === 0) return;
+
+    // Cari section kategori (div.flex.flex-col.gap-4 yang berisi kartu provider)
+    const sections = new Set();
+    const cardMetaBySlug = new Map();
+
+    let visibleCount = 0;
+
+    for (const link of cardLinks) {
+      const hrefSlug = extractProviderSlugFromHref(link.getAttribute('href'));
+      const h3 = link.querySelector('h3');
+      const displayName = h3 ? h3.textContent.trim() : hrefSlug;
+      const slug = hrefSlug || normalizeProviderNameToSlug(displayName);
+      const isActive = isProviderCardActive(link);
+      const isPinned = v13State.prefs.pinnedProviders.includes(slug);
+
+      cardMetaBySlug.set(slug, { link, displayName, isActive });
+
+      const section = link.closest('.flex.flex-col.gap-4');
+      if (section) sections.add(section);
+
+      // F7: Active Only Filter (CSS class, tanpa detach node React!)
+      const shouldHide = v13State.prefs.activeOnly && !isActive && !isPinned;
+      link.classList.toggle('nr-prov-hidden', shouldHide);
+      if (!shouldHide) visibleCount++;
+
+      // F7: Tombol Pin di sudut kartu
+      const cardInner = link.querySelector('.bg-surface') || link.firstElementChild;
+      if (cardInner) {
+        cardInner.classList.add('nr-prov-card-rel');
+        let pinBtn = cardInner.querySelector('.nr-pin-btn');
+        if (!pinBtn) {
+          pinBtn = document.createElement('button');
+          pinBtn.type = 'button';
+          pinBtn.className = 'nr-pin-btn';
+          pinBtn.innerHTML = `<span class="material-symbols-outlined text-[13px]">push_pin</span>`;
+          pinBtn.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            togglePinProvider(pinBtn.dataset.slug);
+          });
+          cardInner.appendChild(pinBtn);
+        }
+        pinBtn.dataset.slug = slug;
+        pinBtn.classList.toggle('pinned', isPinned);
+        pinBtn.title = isPinned ? 'Lepas Pin Provider' : 'Pin Provider ke Quick Access';
+      }
+
+      // F8: Health Badge Ringkas (read-only dari reload_v12_model_cache)
+      const health = getProviderHealthSummary(slug);
+      const textWrap = link.querySelector('.min-w-0');
+      if (textWrap) {
+        let badge = textWrap.querySelector('.nr-prov-health-badge');
+        if (health) {
+          if (!badge) {
+            badge = document.createElement('div');
+            badge.className = 'nr-prov-health-badge';
+            textWrap.appendChild(badge);
+          }
+          badge.textContent = `🟢 ${health.green} • 🟡 ${health.yellow} • 🔴 ${health.red}`;
+          badge.title = health.lastTestedAt ? `Terakhir dites: ${formatRelativeTime(health.lastTestedAt)}` : 'Hasil tes tersimpan';
+        } else if (badge) {
+          badge.remove();
+        }
+      }
+    }
+
+    // F7: Collapse Empty Sections
+    for (const sec of sections) {
+      const secCards = Array.from(sec.querySelectorAll('a[href^="/dashboard/providers/"]'));
+      const secVisible = secCards.some(c => !c.classList.contains('nr-prov-hidden'));
+      const collapse = v13State.prefs.activeOnly && v13State.prefs.collapseEmptySections && !secVisible;
+      sec.classList.toggle('nr-prov-section-hidden', collapse);
+    }
+
+    // Update counter & checkbox state di toolbar
+    const countEl = document.getElementById('nr-prov-count');
+    if (countEl) countEl.textContent = `Tampil: ${visibleCount} / ${cardLinks.length} provider`;
+
+    const chkActive = document.getElementById('nr-prov-active-only');
+    if (chkActive) chkActive.checked = Boolean(v13State.prefs.activeOnly);
+    const chkCollapse = document.getElementById('nr-prov-collapse-empty');
+    if (chkCollapse) chkCollapse.checked = Boolean(v13State.prefs.collapseEmptySections);
+    const chkGuard = document.getElementById('nr-prov-guard-testall');
+    if (chkGuard) chkGuard.checked = Boolean(v13State.prefs.guardTestAll);
+
+    // F7: Render Pinned Quick Access Bar
+    const pinnedBar = document.getElementById('nr-pinned-bar');
+    if (pinnedBar) {
+      const pinned = v13State.prefs.pinnedProviders || [];
+      if (pinned.length === 0) {
+        pinnedBar.style.display = 'none';
+        pinnedBar.innerHTML = '';
+      } else {
+        pinnedBar.style.display = 'flex';
+        pinnedBar.innerHTML = `<span class="nr-pinned-label"><span class="material-symbols-outlined text-[14px]">push_pin</span>Pinned Quick Access:</span>`;
+        for (const slug of pinned) {
+          const meta = cardMetaBySlug.get(slug);
+          const health = getProviderHealthSummary(slug);
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'nr-pinned-chip';
+          const healthTxt = health ? ` • 🟢${health.green} 🟡${health.yellow} 🔴${health.red}` : '';
+          chip.textContent = `${meta ? meta.displayName : slug}${healthTxt}`;
+          chip.title = health?.lastTestedAt ? `Terakhir dites: ${formatRelativeTime(health.lastTestedAt)}` : `Buka ${slug}`;
+          chip.addEventListener('click', () => {
+            const targetLink = cardMetaBySlug.get(slug)?.link || document.querySelector(`a[href="/dashboard/providers/${slug}"]`);
+            if (targetLink) targetLink.click();
+          });
+          pinnedBar.appendChild(chip);
+        }
+      }
+    }
+  }
+
+  async function injectProvidersOverview() {
+    if (!isProvidersOverviewRoute()) return;
+
+    await loadV13Storage();
+    bindTestAllGuard();
+
+    const firstCard = document.querySelector('a[href^="/dashboard/providers/"]');
+    const firstSection = firstCard?.closest('.flex.flex-col.gap-4');
+    if (!firstSection || !firstSection.parentElement) return;
+
+    if (!document.getElementById('nr-providers-toolbar')) {
+      const toolbar = document.createElement('div');
+      toolbar.id = 'nr-providers-toolbar';
+      toolbar.innerHTML = `
+        <span class="nr-brand-badge">
+          <span class="material-symbols-outlined text-[15px]">dns</span>
+          9ReLoad Providers
+        </span>
+        <label class="nr-toggle-label">
+          <input id="nr-prov-active-only" type="checkbox">
+          <span>Active Only</span>
+        </label>
+        <label class="nr-toggle-label">
+          <input id="nr-prov-collapse-empty" type="checkbox">
+          <span>Lipat Bagian Kosong</span>
+        </label>
+        <label class="nr-toggle-label" title="Cegah klik tidak sengaja pada tombol Test All">
+          <input id="nr-prov-guard-testall" type="checkbox">
+          <span>Guard Test All</span>
+        </label>
+        <span id="nr-prov-count" class="nr-dry-run-badge">Tampil: 0 / 0 provider</span>
+      `;
+      firstSection.parentElement.insertBefore(toolbar, firstSection);
+
+      document.getElementById('nr-prov-active-only').addEventListener('change', (e) => {
+        saveV13Prefs({ activeOnly: e.target.checked });
+      });
+      document.getElementById('nr-prov-collapse-empty').addEventListener('change', (e) => {
+        saveV13Prefs({ collapseEmptySections: e.target.checked });
+      });
+      document.getElementById('nr-prov-guard-testall').addEventListener('change', (e) => {
+        saveV13Prefs({ guardTestAll: e.target.checked });
+      });
+    }
+
+    if (!document.getElementById('nr-pinned-bar')) {
+      const pinnedBar = document.createElement('div');
+      pinnedBar.id = 'nr-pinned-bar';
+      pinnedBar.style.display = 'none';
+      firstSection.parentElement.insertBefore(pinnedBar, firstSection);
+    }
+
+    applyProvidersOverview();
+  }
+
   // ANTI-LAG CONTROLLER:
   // Gunakan throttled interval yang ringan, BUKAN MutationObserver global tanpa batas!
   async function throttledScan() {
+    if (isProvidersOverviewRoute()) {
+      await injectProvidersOverview();
+      return;
+    }
+
     await loadV12Storage();
     injectInlineToolbar();
     injectFloatingDock();
