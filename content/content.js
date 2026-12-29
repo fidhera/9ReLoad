@@ -38,8 +38,9 @@
   const state = {
     isRunning: false, // Anti-collision lock: Batch Test vs Passive Capture
     isPaused: false,
+    contextInvalidated: false,
     mode: 'untested', // 'untested' | 'failed' | 'all'
-    timeoutMs: 25000,
+    timeoutMs: 65000,
     queue: [],
     currentIndex: 0,
     consecutive429: 0,
@@ -58,6 +59,57 @@
   };
 
   const passiveMonitoredCards = new WeakSet();
+  const activePassiveIntervals = new Set();
+  let scanIntervalId = null;
+
+  // Fix 2 (Putaran 4): Lifecycle Guard untuk Extension context invalidated
+  function isExtensionContextValid() {
+    if (state.contextInvalidated) return false;
+    try {
+      return typeof chrome !== 'undefined' && Boolean(chrome.runtime && chrome.runtime.id);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function showContextInvalidatedBanner() {
+    if (document.getElementById('nr-context-invalid-banner')) return;
+
+    const banner = document.createElement('div');
+    banner.id = 'nr-context-invalid-banner';
+    banner.className = 'nr-context-banner';
+    banner.innerHTML = `${NR_ICONS.warning}<span>9ReLoad baru diperbarui. Tekan F5 untuk menyegarkan halaman agar penyimpanan cache aktif kembali.</span>`;
+
+    const host = document.getElementById('nine-reload-inline-bar') || document.getElementById('nr-providers-toolbar');
+    if (host) {
+      host.appendChild(banner);
+    } else {
+      banner.classList.add('nr-context-banner-floating');
+      document.body.appendChild(banner);
+    }
+  }
+
+  function handleContextInvalidated(err) {
+    const msg = String((err && err.message) || err || '');
+    const isInvalid = !isExtensionContextValid() || /Extension context invalidated/i.test(msg);
+    if (!isInvalid) return false;
+
+    state.contextInvalidated = true;
+    state.isRunning = false;
+    state.isPaused = false;
+
+    if (scanIntervalId !== null) {
+      clearInterval(scanIntervalId);
+      scanIntervalId = null;
+    }
+    for (const id of activePassiveIntervals) {
+      clearInterval(id);
+    }
+    activePassiveIntervals.clear();
+
+    showContextInvalidatedBanner();
+    return true;
+  }
 
   function getProviderSlug() {
     const parts = window.location.pathname.split('/').filter(Boolean);
@@ -88,6 +140,10 @@
   }
 
   async function loadV12Storage(force = false) {
+    if (!isExtensionContextValid()) {
+      handleContextInvalidated();
+      return;
+    }
     const slug = getProviderSlug();
     if (!force && state.settings && state.activeProviderSlug === slug) return;
 
@@ -114,12 +170,18 @@
       };
       state.effectiveSettings.delayMs = clampDelay(state.effectiveSettings.delayMs);
     } catch (e) {
+      if (handleContextInvalidated(e)) return;
       console.error('9ReLoad Storage Load Error:', e);
     }
   }
 
   async function saveProviderSetting(patch) {
+    if (!isExtensionContextValid()) {
+      handleContextInvalidated();
+      return;
+    }
     await loadV12Storage();
+    if (state.contextInvalidated || !state.settings) return;
     const slug = getProviderSlug();
     if (!state.settings.perProvider) state.settings.perProvider = {};
     state.settings.perProvider[slug] = {
@@ -136,6 +198,7 @@
     try {
       await chrome.storage.local.set({ [STORAGE_SETTINGS_KEY]: state.settings });
     } catch (e) {
+      if (handleContextInvalidated(e)) return;
       console.error('9ReLoad Settings Save Error:', e);
     }
     applyFiltersAndRehydration();
@@ -143,6 +206,10 @@
   }
 
   async function saveModelCacheEntry(providerSlug, entry) {
+    if (!isExtensionContextValid()) {
+      handleContextInvalidated();
+      return;
+    }
     try {
       const data = await chrome.storage.local.get(STORAGE_CACHE_KEY);
       const cache = data[STORAGE_CACHE_KEY] || {};
@@ -151,11 +218,16 @@
       state.modelCache = cache;
       await chrome.storage.local.set({ [STORAGE_CACHE_KEY]: cache });
     } catch (e) {
+      if (handleContextInvalidated(e)) return;
       console.error('9ReLoad Cache Save Error:', e);
     }
   }
 
   async function resetProviderCache() {
+    if (!isExtensionContextValid()) {
+      handleContextInvalidated();
+      return;
+    }
     const slug = getProviderSlug();
     try {
       const data = await chrome.storage.local.get(STORAGE_CACHE_KEY);
@@ -168,24 +240,59 @@
         .forEach(el => el.classList.remove('nr-status-success', 'nr-status-temp_error', 'nr-status-perm_error'));
       document.querySelectorAll('.nr-cache-badge').forEach(el => el.remove());
 
+      state.stats.passed = 0;
+      state.stats.failed = 0;
+      state.stats.tested = 0;
+
       applyFiltersAndRehydration();
+      updateAllUI();
       refreshCounts();
-      showToast(`Cache provider "${slug}" berhasil direset`, 'delete_history');
+      showToast(`Cache provider "${slug}" berhasil direset`, 'reset');
     } catch (e) {
+      if (handleContextInvalidated(e)) return;
       console.error('9ReLoad Cache Reset Error:', e);
     }
   }
 
-  // Toast System (Tema Oranye & Material Symbols)
+  // Inline SVG Icons (B2 & B6: Zero external font ligatures)
+  const NR_ICONS = {
+    pin: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`,
+    trash: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>`,
+    science: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6"/><path d="M10 3v6.5L4.5 18.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9.5V3"/></svg>`,
+    play: `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>`,
+    refresh: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>`,
+    pause: `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>`,
+    stop: `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>`,
+    reset: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>`,
+    copy: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+    warning: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`,
+    dns: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><line x1="6" y1="6.5" x2="6.01" y2="6.5"/><line x1="6" y1="17.5" x2="6.01" y2="17.5"/></svg>`,
+    input: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>`,
+    check: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`,
+    error: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
+    info: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`
+  };
+
+  function resolveToastIcon(iconKey) {
+    if (NR_ICONS[iconKey]) return NR_ICONS[iconKey];
+    if (iconKey === 'check_circle') return NR_ICONS.check;
+    if (iconKey === 'play_arrow') return NR_ICONS.play;
+    if (iconKey === 'delete_history') return NR_ICONS.reset;
+    if (iconKey === 'content_copy') return NR_ICONS.copy;
+    if (iconKey === 'filter_alt') return NR_ICONS.check;
+    return NR_ICONS.info;
+  }
+
+  // Toast System (Tema Oranye + Inline SVG)
   let toastEl = null;
-  function showToast(message, iconName = 'info') {
+  function showToast(message, iconKey = 'info') {
     if (!toastEl) {
       toastEl = document.createElement('div');
       toastEl.id = 'nine-reload-toast';
       document.body.appendChild(toastEl);
     }
     toastEl.innerHTML = `
-      <span class="material-symbols-outlined text-primary text-[18px]">${iconName}</span>
+      <span class="nr-toast-icon">${resolveToastIcon(iconKey)}</span>
       <span>${message}</span>
     `;
     toastEl.classList.add('show');
@@ -193,6 +300,25 @@
     toastEl._timer = setTimeout(() => {
       toastEl.classList.remove('show');
     }, 3200);
+  }
+
+  // Fix 2 (Putaran 5): Deteksi state loading pada kontainer aksi kanan kartu (SEBELUM cek ikon kiri)
+  function isCardLoading(card) {
+    if (!card) return false;
+    const rightArea = card.querySelector('.flex.shrink-0.items-center') || card;
+    if (rightArea.querySelector('.animate-spin') || card.querySelector('.animate-spin')) return true;
+    if (rightArea.querySelector('button:disabled')) return true;
+
+    const rightIcons = rightArea.querySelectorAll('.material-symbols-outlined, span, svg');
+    for (const el of rightIcons) {
+      const txt = (el.textContent || '').trim();
+      if (/^(progress_activity|sync|hourglass_top|autorenew)$/i.test(txt)) return true;
+      const cls = typeof el.className === 'string' ? el.className : (el.getAttribute('class') || '');
+      if (cls.includes('animate-spin')) return true;
+      const st = el.getAttribute('style') || '';
+      if (/animation.*spin/i.test(st)) return true;
+    }
+    return false;
   }
 
   // Deteksi Seluruh Baris Model di Bagian "Available Models"
@@ -204,9 +330,12 @@
 
       const parentWrap = btn.closest('.group\\/btn') || btn.parentElement;
       const tooltip = parentWrap?.querySelector('span')?.textContent?.trim();
-      const hasTestTooltip = tooltip === 'Test';
+      const hasTestTooltip = tooltip === 'Test' || tooltip === 'Testing' || tooltip === 'Testing...';
+      // Fix 3: Tetap deteksi tombol Test saat berubah menjadi spinner loading
+      const isLoadingTestBtn = Boolean(btn.closest('.group\\/btn')) &&
+        (btn.disabled || Boolean(btn.querySelector('.animate-spin')) || /sync|hourglass_top|progress_activity/.test(text));
 
-      return hasScienceIcon || hasTestTooltip;
+      return hasScienceIcon || hasTestTooltip || isLoadingTestBtn;
     });
 
     const rows = [];
@@ -238,6 +367,11 @@
             return p ? p.textContent.trim() : 'Unknown Model';
           },
           getStatus: () => {
+            // Fix 2 (Putaran 5): Prioritas 1 — selalu cek loading di kontainer aksi kanan lebih dulu!
+            if (isCardLoading(card)) {
+              return 'running';
+            }
+
             const iconEl = card.querySelector('.material-symbols-outlined');
             const iconText = iconEl ? iconEl.textContent.trim() : '';
             const cardClass = card.className || '';
@@ -269,11 +403,6 @@
               return 'failed';
             }
 
-            // Loading
-            if (btn.disabled || card.querySelector('.animate-spin') || iconText === 'sync' || iconText === 'hourglass_top') {
-              return 'running';
-            }
-
             return 'untested';
           }
         });
@@ -283,38 +412,130 @@
     return rows;
   }
 
-  // F4: Klasifikasi Error (success | temp_error | perm_error)
-  function classifyCardResult(card, rawResult) {
+  // Fix 1 (Putaran 5): Baca snapshot banner error aktif 9Router di section Available Models (.lg-surface)
+  function get9RouterErrorBannerSnapshot() {
+    const inlineBar = document.getElementById('nine-reload-inline-bar');
+    const modelsHeading = Array.from(document.querySelectorAll('h2')).find(h => h.textContent.trim().includes('Available Models'));
+    const cardsContainer = document.querySelector('[data-nr-passive-bound="1"]');
+    const section = inlineBar?.parentElement ||
+      modelsHeading?.closest('.lg-surface') ||
+      cardsContainer?.parentElement ||
+      modelsHeading?.parentElement?.parentElement;
+    if (!section) return { text: '', element: null };
+
+    const headerRow = modelsHeading ? (modelsHeading.closest('.flex-col, .sm\\:flex-row') || modelsHeading.parentElement) : null;
+    const isExcluded = (el) => {
+      if (!el) return true;
+      if (el === headerRow || (headerRow && headerRow.contains(el))) return true;
+      if (el.closest('#nine-reload-inline-bar') || el.closest('#nr-context-invalid-banner')) return true;
+      if (el.closest('.flex.flex-wrap > div')) return true;
+      if (el.classList?.contains('flex-wrap')) return true;
+      if (el.tagName === 'BUTTON' || el.closest('button')) return true;
+      return false;
+    };
+
+    const selectorCandidates = Array.from(section.querySelectorAll(
+      'div.mb-3 > p.text-red-500, p[class*="text-red-"], [role="alert"], [class*="red"], [class*="rose"], [class*="error"], [class*="danger"], [class*="destructive"]'
+    )).filter(el => !isExcluded(el));
+
+    // Fallback: cek direct child section di antara toolbar & grid kartu yang mengandung kata kunci error
+    const errorPattern = /timeout|timed out|aborted|HTTP\s+\d|error|quota|429|502|503|504|failed|limit/i;
+    const directCandidates = Array.from(section.children).filter(el => {
+      if (isExcluded(el)) return false;
+      if (el.querySelector('a[href], code')) return false;
+      const txt = (el.innerText || el.textContent || '').trim();
+      return Boolean(txt && txt.length < 1500 && errorPattern.test(txt));
+    });
+
+    const allCandidates = [...selectorCandidates, ...directCandidates];
+    const texts = [];
+    const seen = new Set();
+    let primaryEl = null;
+
+    for (const el of allCandidates) {
+      const txt = (el.innerText || el.textContent || '').trim();
+      if (txt && !seen.has(txt)) {
+        seen.add(txt);
+        texts.push(txt);
+        if (!primaryEl) primaryEl = el;
+      }
+    }
+
+    return { text: texts.join(' '), element: primaryEl };
+  }
+
+  // Fix 1b & 1c (Putaran 4): Tunggu singkat React flush banner + logika anti-stale yang tidak membuang timeout generik
+  async function waitFor9RouterErrorBanner(prevSnapshot, modelId, sawCleared, latencyMs) {
+    const isFreshOrApplicable = (snap) => {
+      if (!snap.text) return false;
+      if (snap.text !== prevSnapshot.text) return true;
+      if (sawCleared) return true;
+      if (snap.element && prevSnapshot.element && snap.element !== prevSnapshot.element) return true;
+      if (modelId && snap.text.toLowerCase().includes(modelId.toLowerCase())) return true;
+      if (latencyMs >= 10000 && /timeout|timed out|aborted/i.test(snap.text)) return true;
+      return false;
+    };
+
+    let snap = get9RouterErrorBannerSnapshot();
+    if (isFreshOrApplicable(snap)) return snap.text;
+
+    // Tunggu 3 x 100ms agar React selesai merender banner error setelah ikon kartu berubah
+    for (let i = 0; i < 3; i++) {
+      await new Promise(r => setTimeout(r, 100));
+      snap = get9RouterErrorBannerSnapshot();
+      if (isFreshOrApplicable(snap)) return snap.text;
+    }
+
+    if (snap.text && latencyMs >= 10000 && /timeout|timed out|aborted/i.test(snap.text)) {
+      return snap.text;
+    }
+    return '';
+  }
+
+  // F4 & B9.3 & Putaran 3 Fix 1: Klasifikasi Error (success | temp_error | perm_error)
+  function classifyCardResult(card, rawResult, extraErrorText = '') {
     if (rawResult === 'passed') {
       return { status: 'success', httpCode: 200 };
     }
 
     const titles = Array.from(card.querySelectorAll('[title]')).map(el => el.getAttribute('title') || '').join(' ');
-    const combinedText = `${card.innerText || ''} ${titles}`;
+    const combinedText = `${card.innerText || ''} ${card.textContent || ''} ${titles} ${extraErrorText || ''}`;
     const codeMatch = combinedText.match(/\b(200|400|401|402|403|404|429|502|503|504)\b/);
-    const httpCode = codeMatch ? parseInt(codeMatch[1], 10) : (rawResult === 'timeout' ? 504 : 0);
+
+    // Prioritas 1: Kuota 0 permanen (mis. Gemini Free Tier limit: 0) -> selalu perm_error (Merah)
+    if (/\blimit\s*:\s*0\b/i.test(combinedText)) {
+      return { status: 'perm_error', httpCode: codeMatch ? parseInt(codeMatch[1], 10) : 429 };
+    }
+
+    // Prioritas 2: Error sementara -> temp_error (Kuning)
+    const hasNested429 = /"code"\s*:\s*429|\b429\b|rate[- ]?limit(?:ed)?|too many requests/i.test(combinedText);
+    const hasTransientMsg = /timeout|timed out|aborted|etimedout|econnreset|upstream did not send response headers|service unavailable|overloaded|temporarily|rate[- ]?limit(?:ed)?|too many requests/i.test(combinedText);
+    const parsedCode = codeMatch ? parseInt(codeMatch[1], 10) : 0;
 
     if (
       rawResult === 'timeout' ||
-      [429, 502, 503, 504].includes(httpCode) ||
-      /\b(429|502|503|504)\b|timeout|timed out|rate\s*limit|too many requests|unavailable|overloaded/i.test(combinedText)
+      hasNested429 ||
+      hasTransientMsg ||
+      [429, 502, 503, 504].includes(parsedCode)
     ) {
-      return { status: 'temp_error', httpCode: httpCode || 429 };
+      const httpCode = hasNested429 ? 429 : (parsedCode || 504);
+      return { status: 'temp_error', httpCode };
     }
 
+    // Prioritas 3: Error permanen lainnya -> perm_error (Merah)
     if (
-      [400, 401, 402, 403, 404].includes(httpCode) ||
+      [400, 401, 402, 403, 404].includes(parsedCode) ||
       /\b(400|401|402|403|404)\b|invalid|not\s*found|payment\s*required|unsupported|unauthorized|forbidden/i.test(combinedText)
     ) {
-      return { status: 'perm_error', httpCode: httpCode || 400 };
+      return { status: 'perm_error', httpCode: parsedCode || 400 };
     }
 
     const cardClass = card.className || '';
     if (cardClass.includes('border-amber') || cardClass.includes('border-yellow')) {
-      return { status: 'temp_error', httpCode: httpCode || 429 };
+      return { status: 'temp_error', httpCode: parsedCode || 429 };
     }
 
-    return { status: 'perm_error', httpCode: httpCode || 400 };
+    return { status: 'perm_error', httpCode: parsedCode || 400 };
   }
 
   // F1: Smart Filter Engine
@@ -388,8 +609,8 @@
           ${relTime ? `<span>• ${relTime}</span>` : ''}
         `;
 
-        if (!oldBadge) {
-          const textCol = row.card.querySelector('.flex.min-w-0.flex-1.flex-col') || row.card;
+        const textCol = row.card.querySelector('.flex.min-w-0.flex-1.flex-col') || row.card;
+        if (!badgeEl.parentElement || badgeEl.parentElement !== textCol) {
           textCol.appendChild(badgeEl);
         }
       } else if (oldBadge) {
@@ -408,8 +629,8 @@
     container.dataset.nrPassiveBound = '1';
 
     container.addEventListener('click', (e) => {
-      // Anti-Collision Lock: abaikan klik programatik dari Batch Test
-      if (state.isRunning) return;
+      // Anti-Collision Lock: abaikan klik programatik dari Batch Test atau saat konteks invalidated
+      if (state.isRunning || state.contextInvalidated) return;
 
       const btn = e.target.closest('button');
       if (!btn) return;
@@ -433,24 +654,53 @@
       const startTime = performance.now();
       const slug = getProviderSlug();
       const modelId = row.getModelId();
+      const initialStatus = row.getStatus();
+      const prevBannerSnap = get9RouterErrorBannerSnapshot();
+      let sawRunning = false;
+      let sawBannerCleared = false;
 
       const pollId = setInterval(async () => {
-        if (state.isRunning) {
+        if (state.isRunning || !isExtensionContextValid()) {
           clearInterval(pollId);
+          activePassiveIntervals.delete(pollId);
           passiveMonitoredCards.delete(card);
+          if (!isExtensionContextValid()) handleContextInvalidated();
           return;
         }
 
+        const loading = isCardLoading(card);
         const current = row.getStatus();
         const elapsed = performance.now() - startTime;
+        if (loading || current === 'running') sawRunning = true;
 
-        if (current === 'passed' || current === 'failed' || elapsed >= 60000) {
+        const liveBanner = get9RouterErrorBannerSnapshot();
+        if (!liveBanner.text || (prevBannerSnap.element && !prevBannerSnap.element.isConnected)) {
+          sawBannerCleared = true;
+        }
+
+        // Fix 2 (Putaran 5): DILARANG selesai selama isCardLoading(card) === true; hapus pemotong dini 1200ms
+        const hasNewBanner = Boolean(
+          liveBanner.text && (
+            liveBanner.text !== prevBannerSnap.text ||
+            sawBannerCleared ||
+            (prevBannerSnap.element && liveBanner.element && liveBanner.element !== prevBannerSnap.element)
+          )
+        );
+        const isRetest = initialStatus === 'passed' || initialStatus === 'failed';
+        const statusChanged = isRetest && (current === 'passed' || current === 'failed') && current !== initialStatus;
+        const readyForTerminal = !loading && (!isRetest || sawRunning || statusChanged || hasNewBanner);
+
+        if ((readyForTerminal && (current === 'passed' || current === 'failed')) || elapsed >= 75000) {
           clearInterval(pollId);
+          activePassiveIntervals.delete(pollId);
           passiveMonitoredCards.delete(card);
 
-          const rawResult = (current === 'passed' || current === 'failed') ? current : 'timeout';
+          const rawResult = (!loading && (current === 'passed' || current === 'failed')) ? current : 'timeout';
           const latencyMs = Math.round(elapsed);
-          const { status, httpCode } = classifyCardResult(card, rawResult);
+          const extraErrorText = rawResult === 'passed'
+            ? ''
+            : await waitFor9RouterErrorBanner(prevBannerSnap, modelId, sawBannerCleared, latencyMs);
+          const { status, httpCode } = classifyCardResult(card, rawResult, extraErrorText);
 
           await saveModelCacheEntry(slug, {
             provider: slug,
@@ -462,9 +712,11 @@
           });
 
           applyFiltersAndRehydration();
+          updateAllUI();
           refreshCounts();
         }
       }, 250);
+      activePassiveIntervals.add(pollId);
     });
   }
 
@@ -480,13 +732,18 @@
     if (!badge) {
       badge = document.createElement('span');
       badge.className = 'nr-active-badge';
-      badge.innerHTML = `<span class="material-symbols-outlined text-[10px]">science</span> UJI AKTIF`;
-      card.appendChild(badge);
+      badge.innerHTML = `${NR_ICONS.science} UJI AKTIF`;
+      const textCol = card.querySelector('.flex.min-w-0.flex-1.flex-col') || card;
+      textCol.appendChild(badge);
     }
 
     card.scrollIntoView({ behavior: 'smooth', block: 'center' });
     updateDockStatus(`Menguji: ${modelName}`);
 
+    const initialStatus = getStatus();
+    const prevBannerSnap = get9RouterErrorBannerSnapshot();
+    let sawRunning = false;
+    let sawBannerCleared = false;
     const startTime = performance.now();
     btn.click();
 
@@ -502,11 +759,42 @@
         resolve(val);
       };
 
-      const observer = new MutationObserver(() => {
-        if (!state.isRunning) return finish('stopped');
+      const checkCard = () => {
+        if (!state.isRunning || !isExtensionContextValid()) {
+          if (!isExtensionContextValid()) handleContextInvalidated();
+          return finish('stopped');
+        }
+        const loading = isCardLoading(card);
         const current = getStatus();
-        if (current === 'passed' || current === 'failed') finish(current);
-      });
+        const elapsed = Date.now() - startMs;
+        if (loading || current === 'running') sawRunning = true;
+
+        const liveBanner = get9RouterErrorBannerSnapshot();
+        if (!liveBanner.text || (prevBannerSnap.element && !prevBannerSnap.element.isConnected)) {
+          sawBannerCleared = true;
+        }
+
+        // Fix 2 (Putaran 5): DILARANG selesai selama isCardLoading(card) === true; hapus pemotong dini 1200ms
+        const hasNewBanner = Boolean(
+          liveBanner.text && (
+            liveBanner.text !== prevBannerSnap.text ||
+            sawBannerCleared ||
+            (prevBannerSnap.element && liveBanner.element && liveBanner.element !== prevBannerSnap.element)
+          )
+        );
+        const isRetest = initialStatus === 'passed' || initialStatus === 'failed';
+        const statusChanged = isRetest && (current === 'passed' || current === 'failed') && current !== initialStatus;
+        const readyForTerminal = !loading && (!isRetest || sawRunning || statusChanged || hasNewBanner);
+
+        if (readyForTerminal && (current === 'passed' || current === 'failed')) {
+          return finish(current);
+        }
+        if (elapsed >= state.timeoutMs) {
+          return finish('timeout');
+        }
+      };
+
+      const observer = new MutationObserver(checkCard);
 
       observer.observe(card, {
         attributes: true,
@@ -515,15 +803,7 @@
         attributeFilter: ['class', 'style', 'disabled']
       });
 
-      const pollTimer = setInterval(() => {
-        if (!state.isRunning) return finish('stopped');
-        const current = getStatus();
-        if (current === 'passed' || current === 'failed') {
-          finish(current);
-        } else if (Date.now() - startMs >= state.timeoutMs) {
-          finish('timeout');
-        }
-      }, 250);
+      const pollTimer = setInterval(checkCard, 250);
     });
 
     card.classList.remove('nr-row-active-test');
@@ -531,7 +811,10 @@
     if (result === 'stopped') return;
 
     const latencyMs = Math.round(performance.now() - startTime);
-    const { status, httpCode } = classifyCardResult(card, result);
+    const extraErrorText = result === 'passed'
+      ? ''
+      : await waitFor9RouterErrorBanner(prevBannerSnap, modelId, sawBannerCleared, latencyMs);
+    const { status, httpCode } = classifyCardResult(card, result, extraErrorText);
 
     // F3: Incremental Save segera setelah 1 model selesai
     await saveModelCacheEntry(slug, {
@@ -559,7 +842,7 @@
       state.consecutive429 = 0;
     } else {
       state.stats.failed++;
-      const is429 = httpCode === 429 || /429|rate\s*limit|too many requests/i.test(card.innerText || '');
+      const is429 = status === 'temp_error' && (httpCode === 429 || /429|rate[- ]?limit(?:ed)?|too many requests/i.test(`${card.innerText || ''} ${extraErrorText}`));
       if (is429) {
         state.consecutive429++;
         const limit = state.effectiveSettings.circuitBreakerLimit || 2;
@@ -662,8 +945,12 @@
 
   // F2: Batch Test Loop (Strict Sequential — Maksimal 1 model dalam satu waktu)
   async function startAutoTest(options = {}) {
-    if (state.isRunning) return;
+    if (state.isRunning || !isExtensionContextValid()) {
+      if (!isExtensionContextValid()) handleContextInvalidated();
+      return;
+    }
     await loadV12Storage();
+    if (state.contextInvalidated) return;
 
     const retryYellowOnly = Boolean(options && options.retryYellowOnly);
     const allRows = getModelRows();
@@ -701,6 +988,7 @@
       try {
         await testSingleModel(item, isLast);
       } catch (err) {
+        if (handleContextInvalidated(err)) break;
         console.error('9ReLoad Error:', err);
       }
 
@@ -737,7 +1025,7 @@
 
   // Simpan Hasil ke chrome.storage.local
   async function autoSaveTestResults() {
-    if (state.resultsLog.length === 0) return;
+    if (state.resultsLog.length === 0 || !isExtensionContextValid()) return;
     const { providerName, baseUrl } = getCurrentProviderInfo();
 
     try {
@@ -755,13 +1043,19 @@
       const merged = [...newItems, ...nine_reload_archive.filter(old => !newItems.some(n => n.name === old.name))];
       await chrome.storage.local.set({ nine_reload_archive: merged });
     } catch (e) {
+      if (handleContextInvalidated(e)) return;
       console.error('Gagal menyimpan hasil tes:', e);
     }
   }
 
   // Fitur 4: Bersihkan / Hapus Model Gagal Secara Aman (Hanya perm_error Merah; lindungi temp_error Kuning)
   async function cleanFailedModels() {
+    if (!isExtensionContextValid()) {
+      handleContextInvalidated();
+      return;
+    }
     await loadV12Storage();
+    if (state.contextInvalidated) return;
     const slug = getProviderSlug();
     const providerCache = state.modelCache[slug] || {};
     const allRows = getModelRows();
@@ -801,13 +1095,15 @@
       const merged = [...failedData, ...nine_reload_archive.filter(old => !failedData.some(n => n.name === old.name))];
       await chrome.storage.local.set({ nine_reload_archive: merged });
     } catch (e) {
+      if (handleContextInvalidated(e)) return;
       console.error('Gagal mengarsipkan model gagal:', e);
     }
 
-    showToast(`Mengarsipkan & menghapus ${permFailedRows.length} model merah (perm_error)...`, 'delete_sweep');
+    showToast(`Mengarsipkan & menghapus ${permFailedRows.length} model merah (perm_error)...`, 'trash');
 
     // 2. Klik Tombol Hapus pada Setiap Baris perm_error
     let deletedCount = 0;
+    const deletedModelIds = [];
     for (const item of permFailedRows) {
       const delBtn = item.card.querySelector('button[title*="Remove"], button[title*="Disable"], button.text-red-500') ||
         Array.from(item.card.querySelectorAll('button')).find(b => {
@@ -818,6 +1114,7 @@
       if (delBtn) {
         delBtn.click();
         deletedCount++;
+        deletedModelIds.push(item.getModelId());
 
         // Cek jika ada dialog konfirmasi penghapusan dari 9Router
         await new Promise(r => setTimeout(r, 150));
@@ -829,7 +1126,27 @@
       }
     }
 
-    showToast(`${deletedCount} model merah dihapus & diarsipkan (model kuning dilindungi)!`, 'check_circle');
+    // B9.2: Rekonsiliasi cache — hapus model yang dinonaktifkan dari reload_v12_model_cache[slug]
+    if (deletedModelIds.length > 0) {
+      try {
+        const data = await chrome.storage.local.get(STORAGE_CACHE_KEY);
+        const cache = data[STORAGE_CACHE_KEY] || {};
+        if (cache[slug]) {
+          for (const id of deletedModelIds) {
+            delete cache[slug][id];
+          }
+          state.modelCache = cache;
+          await chrome.storage.local.set({ [STORAGE_CACHE_KEY]: cache });
+        }
+      } catch (e) {
+        if (handleContextInvalidated(e)) return;
+        console.error('Gagal merekonsiliasi cache model disabled:', e);
+      }
+    }
+
+    showToast(`${deletedCount} model merah dihapus & diarsipkan (model kuning dilindungi)!`, 'check');
+    applyFiltersAndRehydration();
+    updateAllUI();
     refreshCounts();
   }
 
@@ -838,7 +1155,7 @@
     // Cari modal aktif
     const modal = document.querySelector('[role="dialog"]') ||
       document.querySelector('.fixed.inset-0') ||
-      document.querySelector('.bg-surface.border.rounded-\\[14px\\]') ||
+      document.querySelector('.lg-surface') ||
       document.body;
 
     if (!modal) return;
@@ -884,7 +1201,7 @@
     const modalHeading = Array.from(document.querySelectorAll('h2')).find(h => h.textContent.includes('Add') && h.textContent.includes('API Key'));
     if (!modalHeading) return;
 
-    const modalBody = modalHeading.closest('.bg-surface') || modalHeading.parentElement?.parentElement;
+    const modalBody = modalHeading.closest('[role="dialog"], .lg-surface') || modalHeading.parentElement?.parentElement;
     if (!modalBody || modalBody.querySelector('.nr-modal-autofill-bar')) return;
 
     const bar = document.createElement('div');
@@ -892,7 +1209,7 @@
     bar.innerHTML = `
       <span>Punya key di Vault 9ReLoad?</span>
       <button class="nr-modal-autofill-btn" id="btn-quick-autofill">
-        <span class="material-symbols-outlined text-[14px]">input</span>
+        ${NR_ICONS.input}
         <span>Auto-Fill Vault</span>
       </button>
     `;
@@ -900,18 +1217,27 @@
     modalHeading.parentElement.appendChild(bar);
 
     document.getElementById('btn-quick-autofill')?.addEventListener('click', async () => {
-      const { nine_reload_vault = [] } = await chrome.storage.local.get('nine_reload_vault');
-      if (nine_reload_vault.length === 0) {
-        showToast('Vault kosong. Buka popup 9ReLoad untuk menambah key.', 'info');
+      if (!isExtensionContextValid()) {
+        handleContextInvalidated();
         return;
       }
-      // Ambil key pertama atau yang cocok
-      const keyData = nine_reload_vault[0];
-      handleAutoFillModal({
-        name: keyData.keyName,
-        apiKey: keyData.apiKey,
-        defaultModel: keyData.defaultModel
-      });
+      try {
+        const { nine_reload_vault = [] } = await chrome.storage.local.get('nine_reload_vault');
+        if (nine_reload_vault.length === 0) {
+          showToast('Vault kosong. Buka popup 9ReLoad untuk menambah key.', 'info');
+          return;
+        }
+        // Ambil key pertama atau yang cocok
+        const keyData = nine_reload_vault[0];
+        handleAutoFillModal({
+          name: keyData.keyName,
+          apiKey: keyData.apiKey,
+          defaultModel: keyData.defaultModel
+        });
+      } catch (e) {
+        if (handleContextInvalidated(e)) return;
+        console.error('9ReLoad Vault Auto-Fill Error:', e);
+      }
     });
   }
 
@@ -934,8 +1260,8 @@
     const cfg = state.effectiveSettings;
     bar.innerHTML = `
       <span class="nr-brand-badge">
-        <span class="material-symbols-outlined text-[15px]">science</span>
-        9ReLoad v1.3.1
+        ${NR_ICONS.science}
+        9ReLoad v1.3.2
       </span>
       <div class="nr-stat-group">
         <span class="nr-stat-item total">Total: <b id="nr-in-total">0</b></span>
@@ -950,31 +1276,31 @@
           <option value="all">Semua Model</option>
         </select>
         <button id="nr-in-start" class="nr-btn nr-btn-primary">
-          <span class="material-symbols-outlined text-[15px]">play_arrow</span>
+          <span class="nr-btn-icon-slot">${NR_ICONS.play}</span>
           <span>Mulai Auto-Test</span>
         </button>
         <button id="nr-in-retry-yellow" class="nr-btn nr-btn-warning" title="Uji ulang hanya model kuning (temp_error)">
-          <span class="material-symbols-outlined text-[15px]">refresh</span>
+          ${NR_ICONS.refresh}
           <span>Retry Kuning (<span id="nr-yellow-count">0</span>)</span>
         </button>
         <button id="nr-in-pause" class="nr-btn nr-btn-secondary" disabled>
-          <span class="material-symbols-outlined text-[15px]">pause</span>
+          ${NR_ICONS.pause}
           <span>Jeda</span>
         </button>
         <button id="nr-in-stop" class="nr-btn nr-btn-danger" disabled>
-          <span class="material-symbols-outlined text-[15px]">stop</span>
+          ${NR_ICONS.stop}
           <span>Stop</span>
         </button>
         <button id="nr-in-clean" class="nr-btn nr-btn-danger" style="display:none;" title="Simpan ke Arsip & Hapus Hanya Model Merah (perm_error)">
-          <span class="material-symbols-outlined text-[15px]">delete_sweep</span>
+          ${NR_ICONS.trash}
           <span>Bersihkan Merah (<span id="nr-failed-count">0</span>)</span>
         </button>
         <button id="nr-in-reset-cache" class="nr-btn nr-btn-ghost" title="Hapus cache hasil tes untuk provider ini">
-          <span class="material-symbols-outlined text-[14px]">restart_alt</span>
+          ${NR_ICONS.reset}
           <span>Reset Cache</span>
         </button>
         <button id="nr-in-copy" class="nr-btn-icon" title="Salin Rekap Markdown">
-          <span class="material-symbols-outlined text-[16px]">content_copy</span>
+          ${NR_ICONS.copy}
         </button>
       </div>
       <div class="nr-filter-panel">
@@ -1012,7 +1338,7 @@
         </div>
       </div>
       <div id="nr-cb-banner" class="nr-cb-banner">
-        <span class="material-symbols-outlined text-[16px]">warning</span>
+        ${NR_ICONS.warning}
         <span class="nr-cb-text">Auto-Paused: Rate limit (429) terdeteksi 2x beruntun. Tunggu sejenak lalu lanjutkan manual.</span>
       </div>
       <div id="nine-reload-progress-strip">
@@ -1098,21 +1424,21 @@
     dock.innerHTML = `
       <div class="nr-dock-info">
         <div class="nr-dock-title">
-          <span class="material-symbols-outlined text-primary text-[16px]">science</span>
+          ${NR_ICONS.science}
           <span>9ReLoad</span>
         </div>
         <div class="nr-dock-sub" id="nr-dock-sub">Siap menguji</div>
       </div>
       <div class="nr-actions-group">
         <button id="nr-dock-start" class="nr-btn nr-btn-primary">
-          <span class="material-symbols-outlined text-[15px]">play_arrow</span>
+          ${NR_ICONS.play}
           <span>Mulai</span>
         </button>
         <button id="nr-dock-pause" class="nr-btn nr-btn-secondary" disabled>
-          <span class="material-symbols-outlined text-[15px]">pause</span>
+          ${NR_ICONS.pause}
         </button>
         <button id="nr-dock-stop" class="nr-btn nr-btn-danger" disabled>
-          <span class="material-symbols-outlined text-[15px]">stop</span>
+          ${NR_ICONS.stop}
         </button>
       </div>
     `;
@@ -1194,8 +1520,23 @@
     const providerCache = state.modelCache[slug] || {};
     const targets = getTargetRows({ retryYellowOnly: false });
 
+    const inPass = document.getElementById('nr-in-pass');
+    const inFail = document.getElementById('nr-in-fail');
     const inTotal = document.getElementById('nr-in-total');
     if (inTotal) inTotal.textContent = targets.length;
+
+    // B9.1: Sinkronkan ringkasan Sukses/Gagal dari cache aktif provider saat tidak sedang batch
+    if (!state.isRunning) {
+      let cachedPass = 0;
+      let cachedFail = 0;
+      for (const r of all) {
+        const st = providerCache[r.getModelId()]?.status;
+        if (st === 'success') cachedPass++;
+        else if (st === 'temp_error' || st === 'perm_error') cachedFail++;
+      }
+      if (inPass) inPass.textContent = cachedPass;
+      if (inFail) inFail.textContent = cachedFail;
+    }
 
     const dryRunBadge = document.getElementById('nr-dry-run-count');
     if (dryRunBadge) dryRunBadge.textContent = `Target: ${targets.length} / ${all.length} model`;
@@ -1223,9 +1564,9 @@
 
     const inStart = document.getElementById('nr-in-start');
     if (inStart) {
-      const iconEl = inStart.querySelector('.material-symbols-outlined');
+      const iconSlot = inStart.querySelector('.nr-btn-icon-slot');
       const labelEl = inStart.querySelector('span:last-child');
-      if (iconEl) iconEl.textContent = 'play_arrow';
+      if (iconSlot) iconSlot.innerHTML = NR_ICONS.play;
       if (labelEl) labelEl.textContent = 'Mulai Auto-Test';
     }
   }
@@ -1255,6 +1596,10 @@
   }
 
   async function loadV13Storage() {
+    if (!isExtensionContextValid()) {
+      handleContextInvalidated();
+      return;
+    }
     try {
       const data = await chrome.storage.local.get([STORAGE_V13_PREFS_KEY, STORAGE_CACHE_KEY]);
       if (data[STORAGE_CACHE_KEY]) {
@@ -1273,16 +1618,22 @@
       }
       v13State.prefsLoaded = true;
     } catch (e) {
-      console.error('9ReLoad v1.3.1 Storage Load Error:', e);
+      if (handleContextInvalidated(e)) return;
+      console.error('9ReLoad v1.3.2 Storage Load Error:', e);
     }
   }
 
   async function saveV13Prefs(patch) {
     v13State.prefs = { ...v13State.prefs, ...patch };
+    if (!isExtensionContextValid()) {
+      handleContextInvalidated();
+      return;
+    }
     try {
       await chrome.storage.local.set({ [STORAGE_V13_PREFS_KEY]: v13State.prefs });
     } catch (e) {
-      console.error('9ReLoad v1.3.1 Prefs Save Error:', e);
+      if (handleContextInvalidated(e)) return;
+      console.error('9ReLoad v1.3.2 Prefs Save Error:', e);
     }
     applyProvidersOverview();
   }
@@ -1322,15 +1673,15 @@
     return { green, yellow, red, lastTestedAt };
   }
 
-  const PIN_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`;
+  const PIN_SVG = NR_ICONS.pin;
 
+  // Fix 3 (Putaran 5): Tetap anggap aktif bila tidak memuat "no connections" (termasuk "1 Error (503)", "Ready", "Connected")
   function isProviderCardActive(cardLink) {
-    const statusEl = cardLink.querySelector('.flex.min-w-0.items-center.gap-1\\.5.text-xs') || cardLink;
-    const statusText = (statusEl.textContent || '').trim();
-    if (/\bno\s+connections?\b/i.test(statusText)) return false;
-    return /\bconnected\b/i.test(statusText) ||
-      /\bready\b/i.test(statusText) ||
-      Boolean(cardLink.querySelector('.bg-green-500'));
+    const text = (cardLink.textContent || '').trim();
+    if (/\bno\s+connections?\b/i.test(text)) return false;
+    const spans = Array.from(cardLink.querySelectorAll('span'));
+    const hasActiveStatus = spans.some(s => /\b(connected|ready|error|rate\s*limit)\b|\b[1-9]\d*\b/i.test((s.textContent || '').trim()));
+    return hasActiveStatus || Boolean(cardLink.querySelector('.bg-green-500, .bg-red-500, .bg-amber-500, .bg-yellow-500'));
   }
 
   function bindTestAllGuard() {
@@ -1369,23 +1720,32 @@
     }, true);
   }
 
-  function togglePinProvider(slug) {
+  function togglePinProvider(slug, displayName) {
     const current = v13State.prefs.pinnedProviders || [];
     const exists = current.includes(slug);
     const next = exists ? current.filter(s => s !== slug) : [...current, slug];
     saveV13Prefs({ pinnedProviders: next });
-    showToast(exists ? `Pin "${slug}" dilepas` : `Provider "${slug}" di-pin`, 'push_pin');
+    const label = displayName || slug;
+    showToast(exists ? `Pin "${label}" dilepas` : `Provider "${label}" di-pin`, 'pin');
   }
 
   function applyProvidersOverview() {
     if (!isProvidersOverviewRoute()) return;
 
-    const cardLinks = Array.from(document.querySelectorAll('a[href^="/dashboard/providers/"]'));
+    // Fix 2: Hanya hitung kartu provider asli di dalam .grid yang memiliki <h3> (cegah lonjakan counter)
+    const rawLinks = Array.from(document.querySelectorAll('.grid a[href^="/dashboard/providers/"]'))
+      .filter(a => Boolean(a.querySelector('h3')));
+    const cardLinks = Array.from(new Set(rawLinks));
     if (cardLinks.length === 0) return;
 
-    // B4: Cari seluruh section kategori (termasuk Custom Providers yang mungkin kosong)
-    const allSections = Array.from(document.querySelectorAll('.flex.flex-col.gap-4'))
-      .filter(sec => Boolean(sec.querySelector('h2')));
+    // B4: Cari seluruh section kategori (termasuk Custom Providers yang mungkin tidak memakai .flex.flex-col.gap-4)
+    const sectionSet = new Set();
+    for (const h2 of document.querySelectorAll('h2')) {
+      if (h2.closest('#nr-providers-toolbar') || h2.closest('#nr-pinned-bar')) continue;
+      const sec = h2.closest('.flex.flex-col.gap-4') || h2.parentElement?.parentElement;
+      if (sec) sectionSet.add(sec);
+    }
+    const allSections = Array.from(sectionSet);
     const cardMetaBySlug = new Map();
 
     let visibleCount = 0;
@@ -1410,7 +1770,7 @@
       if (!shouldHide) visibleCount++;
 
       // B2 & B5: Tombol Pin inline SVG di sudut kanan atas kartu
-      const cardInner = link.querySelector('.bg-surface') || link.firstElementChild;
+      const cardInner = link.firstElementChild;
       if (cardInner) {
         const computedPos = window.getComputedStyle(cardInner).position;
         if (computedPos !== 'absolute' && computedPos !== 'relative') {
@@ -1428,11 +1788,12 @@
           pinBtn.addEventListener('click', (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
-            togglePinProvider(pinBtn.dataset.slug);
+            togglePinProvider(pinBtn.dataset.slug, pinBtn.dataset.displayName);
           });
           cardInner.appendChild(pinBtn);
         }
         pinBtn.dataset.slug = slug;
+        pinBtn.dataset.displayName = displayName;
         pinBtn.classList.toggle('pinned', isPinned);
         pinBtn.title = isPinned ? 'Lepas Pin Provider' : 'Pin Provider ke Quick Access';
 
@@ -1453,28 +1814,36 @@
       }
     }
 
-    // B3 & B4: Collapse Empty Sections & Empty Grid Notice (termasuk Custom Providers)
+    // B3 & B4 & Fix 2: Collapse Empty Sections & Empty Grid Notice (tanpa sembunyikan tombol + Add di Custom Providers)
     for (const sec of allSections) {
-      const secCards = Array.from(sec.querySelectorAll('a[href^="/dashboard/providers/"]'));
+      const secCards = Array.from(sec.querySelectorAll('.grid a[href^="/dashboard/providers/"]'))
+        .filter(a => Boolean(a.querySelector('h3')));
       const secVisible = secCards.some(c => {
         const g = c.closest('.grid');
         const ch = (g && Array.from(g.children).find(el => el === c || el.contains(c))) || c;
         return !ch.classList.contains('nr-prov-hidden');
       });
 
-      const secGrid = sec.querySelector('.grid');
-      const customEmptyBox = secCards.length === 0 && !secGrid
-        ? Array.from(sec.children).find(el => !el.querySelector('h2') && !el.classList.contains('nr-empty-section-note'))
-        : null;
-      const contentBox = secGrid || customEmptyBox;
+      // Hanya targetkan .grid yang benar-benar berisi kartu provider (BUKAN .grid tombol + Add di header)
+      const secCardGrid = Array.from(sec.querySelectorAll('.grid'))
+        .find(g => Boolean(g.querySelector('a[href^="/dashboard/providers/"]'))) || null;
 
       const isSectionEmpty = v13State.prefs.activeOnly && !secVisible;
       const shouldCollapseSection = isSectionEmpty && v13State.prefs.collapseEmptySections;
-      const shouldShowEmptyNote = isSectionEmpty && !v13State.prefs.collapseEmptySections;
+      // Untuk section yang memang belum punya kartu (Custom Providers bawaan), jangan sembunyikan isi/tombol atau tambah note ganda
+      const shouldShowEmptyNote = isSectionEmpty && !v13State.prefs.collapseEmptySections && secCards.length > 0;
 
       sec.classList.toggle('nr-prov-section-hidden', shouldCollapseSection);
-      if (contentBox) {
-        contentBox.classList.toggle('nr-prov-grid-empty', shouldShowEmptyNote);
+      if (secCardGrid) {
+        secCardGrid.classList.toggle('nr-prov-grid-empty', shouldShowEmptyNote);
+      }
+
+      // Fix 2 (Putaran 3): Sembunyikan tombol "Show all ... providers" saat kategori kosong & Lipat Bagian Kosong mati
+      const showAllBtns = Array.from(sec.querySelectorAll('button')).filter(b =>
+        /show\s+(all|less)\s+.*\s+providers/i.test((b.textContent || '').trim())
+      );
+      for (const showBtn of showAllBtns) {
+        showBtn.classList.toggle('nr-prov-grid-empty', shouldShowEmptyNote);
       }
 
       let noteEl = sec.querySelector('.nr-empty-section-note');
@@ -1537,8 +1906,9 @@
     bindTestAllGuard();
 
     // B4: Sisipkan toolbar tepat di atas section pertama (Custom Providers)
-    const firstSection = Array.from(document.querySelectorAll('.flex.flex-col.gap-4'))
-      .find(sec => Boolean(sec.querySelector('h2')));
+    const firstH2 = Array.from(document.querySelectorAll('h2'))
+      .find(h => !h.closest('#nr-providers-toolbar') && !h.closest('#nr-pinned-bar'));
+    const firstSection = firstH2 ? (firstH2.closest('.flex.flex-col.gap-4') || firstH2.parentElement?.parentElement) : null;
     if (!firstSection || !firstSection.parentElement) return;
 
     if (!document.getElementById('nr-providers-toolbar')) {
@@ -1546,8 +1916,8 @@
       toolbar.id = 'nr-providers-toolbar';
       toolbar.innerHTML = `
         <span class="nr-brand-badge">
-          <span class="material-symbols-outlined text-[15px]">dns</span>
-          9ReLoad v1.3.1
+          ${NR_ICONS.dns}
+          9ReLoad v1.3.2
         </span>
         <label class="nr-toggle-label">
           <input id="nr-prov-active-only" type="checkbox">
@@ -1561,6 +1931,10 @@
           <input id="nr-prov-guard-testall" type="checkbox">
           <span>Guard Test All</span>
         </label>
+        <button id="nr-prov-reset-all-cache" class="nr-btn nr-btn-ghost" title="Kosongkan seluruh cache model (reload_v12_model_cache)">
+          ${NR_ICONS.reset}
+          <span>Reset Semua Cache</span>
+        </button>
         <span id="nr-prov-count" class="nr-dry-run-badge">Tampil: 0 / 0 provider</span>
       `;
       firstSection.parentElement.insertBefore(toolbar, firstSection);
@@ -1573,6 +1947,22 @@
       });
       document.getElementById('nr-prov-guard-testall').addEventListener('change', (e) => {
         saveV13Prefs({ guardTestAll: e.target.checked });
+      });
+      document.getElementById('nr-prov-reset-all-cache').addEventListener('click', async () => {
+        if (!isExtensionContextValid()) {
+          handleContextInvalidated();
+          return;
+        }
+        if (!confirm('Hapus seluruh cache hasil tes model (reload_v12_model_cache) untuk semua provider? Vault API Key, Arsip, dan daftar Pin tetap aman.')) return;
+        try {
+          await chrome.storage.local.remove(STORAGE_CACHE_KEY);
+          state.modelCache = {};
+          applyProvidersOverview();
+          showToast('Semua cache model berhasil direset', 'reset');
+        } catch (err) {
+          if (handleContextInvalidated(err)) return;
+          console.error('Gagal reset semua cache:', err);
+        }
       });
     }
 
@@ -1589,15 +1979,29 @@
   // ANTI-LAG CONTROLLER:
   // Gunakan throttled interval yang ringan, BUKAN MutationObserver global tanpa batas!
   async function throttledScan() {
+    if (!isExtensionContextValid()) {
+      handleContextInvalidated();
+      return;
+    }
+
     if (isProvidersOverviewRoute()) {
+      const dock = document.getElementById('nine-reload-floating-dock');
+      if (dock) dock.classList.add('hidden');
       await injectProvidersOverview();
       return;
     }
 
     await loadV12Storage();
+    if (state.contextInvalidated) return;
+
     injectInlineToolbar();
     injectFloatingDock();
     checkAddKeyModal();
+
+    if (!document.getElementById('nine-reload-inline-bar')) {
+      const dock = document.getElementById('nine-reload-floating-dock');
+      if (dock) dock.classList.add('hidden');
+    }
 
     const rows = getModelRows();
     if (rows.length > 0) {
@@ -1611,19 +2015,21 @@
   const originalPushState = history.pushState;
   history.pushState = function () {
     originalPushState.apply(this, arguments);
-    setTimeout(throttledScan, 300);
+    if (!state.contextInvalidated) setTimeout(throttledScan, 300);
   };
 
   const originalReplaceState = history.replaceState;
   history.replaceState = function () {
     originalReplaceState.apply(this, arguments);
-    setTimeout(throttledScan, 300);
+    if (!state.contextInvalidated) setTimeout(throttledScan, 300);
   };
 
-  window.addEventListener('popstate', () => setTimeout(throttledScan, 300));
+  window.addEventListener('popstate', () => {
+    if (!state.contextInvalidated) setTimeout(throttledScan, 300);
+  });
 
   // Loop santai setiap 1.5 detik (sangat ringan, bebas freeze/lag)
-  setInterval(throttledScan, 1500);
+  scanIntervalId = setInterval(throttledScan, 1500);
 
   // Message listener dari popup
   chrome.runtime?.onMessage?.addListener((request, sender, sendResponse) => {
