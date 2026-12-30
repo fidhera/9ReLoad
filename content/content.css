@@ -321,3 +321,184 @@
   opacity: 1;
   transform: translateY(0);
 }
+
+/* 7. v1.2.0 Smart Filter Panel & Quota Guard */
+.nr-filter-panel {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  margin-top: 2px;
+  border-top: 1px solid var(--nr-border);
+}
+
+.nr-filter-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--nr-text-muted);
+}
+
+.nr-input-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 180px;
+  min-width: 160px;
+}
+
+.nr-input-group label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--nr-text-muted);
+  white-space: nowrap;
+}
+
+.nr-input {
+  width: 100%;
+  background: var(--nr-bg-elevated);
+  border: 1px solid var(--nr-border);
+  color: var(--nr-text-main);
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.nr-input:focus {
+  border-color: var(--nr-primary);
+}
+
+.nr-input-sm {
+  width: 72px;
+  text-align: center;
+}
+
+.nr-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--nr-text-main);
+  cursor: pointer;
+  user-select: none;
+}
+
+.nr-toggle-label input[type="checkbox"] {
+  accent-color: var(--nr-primary);
+  cursor: pointer;
+}
+
+.nr-dry-run-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--nr-primary);
+  background: var(--nr-primary-subtle);
+  border: 1px solid var(--nr-primary-border);
+  padding: 3px 8px;
+  border-radius: 6px;
+  margin-left: auto;
+}
+
+.nr-btn-warning {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.nr-btn-warning:hover:not(:disabled) {
+  background: #f59e0b;
+  color: #18181b;
+}
+
+.nr-btn-ghost {
+  background: transparent;
+  color: var(--nr-text-muted);
+  border: 1px solid var(--nr-border);
+}
+
+.nr-btn-ghost:hover:not(:disabled) {
+  color: var(--nr-text-main);
+  border-color: var(--nr-primary-border);
+}
+
+.nr-cb-banner {
+  width: 100%;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fcd34d;
+}
+
+.nr-cb-banner.show {
+  display: flex;
+}
+
+/* 8. v1.2.0 Card Filter & Re-Hydration */
+.nr-card-hidden {
+  display: none !important;
+}
+
+.nr-status-success {
+  border-color: rgba(34, 197, 94, 0.55) !important;
+}
+
+.nr-status-temp_error {
+  border-color: rgba(245, 158, 11, 0.6) !important;
+}
+
+.nr-status-perm_error {
+  border-color: rgba(239, 68, 68, 0.55) !important;
+}
+
+.nr-cache-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  margin-top: 3px;
+  width: fit-content;
+}
+
+.nr-cache-badge.nr-badge-success {
+  background: rgba(34, 197, 94, 0.12);
+  color: #4ade80;
+  border: 1px solid rgba(34, 197, 94, 0.3);
+}
+
+.nr-cache-badge.nr-badge-temp_error {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.nr-cache-badge.nr-badge-perm_error {
+  background: rgba(239, 68, 68, 0.12);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.nr-speed-fast {
+  color: #86efac;
+}
+
+.nr-speed-medium {
+  color: #fde047;
+}
+
+.nr-speed-slow {
+  color: #fb923c;
+}
