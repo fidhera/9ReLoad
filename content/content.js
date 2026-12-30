@@ -270,7 +270,10 @@
     input: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>`,
     check: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`,
     error: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
-    info: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`
+    info: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`,
+    layers: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>`,
+    search: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
+    close: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`
   };
 
   function resolveToastIcon(iconKey) {
@@ -1261,7 +1264,7 @@
     bar.innerHTML = `
       <span class="nr-brand-badge">
         ${NR_ICONS.science}
-        9ReLoad v1.3.2
+        9ReLoad v1.4.0
       </span>
       <div class="nr-stat-group">
         <span class="nr-stat-item total">Total: <b id="nr-in-total">0</b></span>
@@ -1619,7 +1622,7 @@
       v13State.prefsLoaded = true;
     } catch (e) {
       if (handleContextInvalidated(e)) return;
-      console.error('9ReLoad v1.3.2 Storage Load Error:', e);
+      console.error('9ReLoad v1.4. Storage Load Error:', e);
     }
   }
 
@@ -1633,7 +1636,7 @@
       await chrome.storage.local.set({ [STORAGE_V13_PREFS_KEY]: v13State.prefs });
     } catch (e) {
       if (handleContextInvalidated(e)) return;
-      console.error('9ReLoad v1.3.2 Prefs Save Error:', e);
+      console.error('9ReLoad v1.4. Prefs Save Error:', e);
     }
     applyProvidersOverview();
   }
@@ -1917,7 +1920,7 @@
       toolbar.innerHTML = `
         <span class="nr-brand-badge">
           ${NR_ICONS.dns}
-          9ReLoad v1.3.2
+          9ReLoad v1.4.0
         </span>
         <label class="nr-toggle-label">
           <input id="nr-prov-active-only" type="checkbox">
@@ -1976,6 +1979,362 @@
     applyProvidersOverview();
   }
 
+  // ============================================================================
+  // v1.4.0: COMBO BRIDGE — FLOATING GREEN VAULT (F6) & AUTO-TAGGING (F10)
+  // Isolasi Ketat: Hanya aktif pada route /^\/dashboard\/combos(\/|$)/
+  // ============================================================================
+  const comboState = {
+    isOpen: false,
+    items: [],
+    search: '',
+    provider: 'all',
+    sort: 'latency', // 'latency' | 'recent' | 'name'
+    category: 'Semua' // 'Semua' | 'Fast' | 'Coding' | 'Reasoning' | 'Vision' | 'General'
+  };
+
+  function isCombosRoute() {
+    return /^\/dashboard\/combos(\/|$)/.test(window.location.pathname);
+  }
+
+  // F10: Auto-Tagging Kategori Model (Zero-API Heuristic)
+  function detectModelTags(modelId, latencyMs) {
+    const id = String(modelId || '');
+    const tags = [];
+
+    if (/\b(r1|qwq|o1|o3|o4|reason|thinking|thought|deepseek-r1)\b|thinking|reason/i.test(id)) {
+      tags.push('Reasoning');
+    }
+    if (/coder|codestral|devstral|starcoder|codellama|\bcode\b|sonnet/i.test(id)) {
+      tags.push('Coding');
+    }
+    if (
+      /vision|\bvl\b|omni|pixtral|llava|4o|gemini/i.test(id) &&
+      !/embed|tts|whisper|audio|transcribe/i.test(id)
+    ) {
+      tags.push('Vision');
+    }
+    if (
+      /flash|mini|nano|lite|haiku|fast|instant|turbo|\b[1-9]b\b/i.test(id) ||
+      (typeof latencyMs === 'number' && latencyMs > 0 && latencyMs < 1500)
+    ) {
+      tags.push('Fast');
+    }
+
+    if (tags.length === 0) {
+      tags.push('General');
+    }
+    return tags;
+  }
+
+  function cleanupComboBridge() {
+    const fab = document.getElementById('nr-combo-fab');
+    const drawer = document.getElementById('nr-combo-drawer');
+    if (fab) fab.remove();
+    if (drawer) drawer.remove();
+    comboState.isOpen = false;
+  }
+
+  async function loadComboGreenVault() {
+    if (!isExtensionContextValid()) {
+      handleContextInvalidated();
+      return [];
+    }
+    try {
+      const data = await chrome.storage.local.get(STORAGE_CACHE_KEY);
+      const cache = data[STORAGE_CACHE_KEY] || {};
+      state.modelCache = cache;
+
+      const greenItems = [];
+      for (const [providerSlug, modelsMap] of Object.entries(cache)) {
+        if (!modelsMap || typeof modelsMap !== 'object') continue;
+        for (const [modelKey, entry] of Object.entries(modelsMap)) {
+          if (!entry || entry.status !== 'success') continue;
+          const modelId = entry.modelId || modelKey;
+          const latencyMs = typeof entry.latencyMs === 'number' ? entry.latencyMs : 0;
+          greenItems.push({
+            provider: entry.provider || providerSlug,
+            modelId,
+            latencyMs,
+            testedAt: entry.testedAt || 0,
+            tags: detectModelTags(modelId, latencyMs)
+          });
+        }
+      }
+      comboState.items = greenItems;
+      return greenItems;
+    } catch (e) {
+      if (handleContextInvalidated(e)) return [];
+      console.error('9ReLoad Combo Vault Load Error:', e);
+      return [];
+    }
+  }
+
+  function getFilteredComboItems() {
+    const q = (comboState.search || '').trim().toLowerCase();
+    const prov = comboState.provider || 'all';
+    const cat = comboState.category || 'Semua';
+
+    const filtered = comboState.items.filter(item => {
+      if (prov !== 'all' && item.provider !== prov) return false;
+      if (cat !== 'Semua' && !item.tags.includes(cat)) return false;
+      if (q && !item.modelId.toLowerCase().includes(q) && !item.provider.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    if (comboState.sort === 'recent') {
+      filtered.sort((a, b) => (b.testedAt || 0) - (a.testedAt || 0));
+    } else if (comboState.sort === 'name') {
+      filtered.sort((a, b) => a.modelId.localeCompare(b.modelId));
+    } else {
+      filtered.sort((a, b) => (a.latencyMs || 999999) - (b.latencyMs || 999999));
+    }
+
+    return filtered;
+  }
+
+  function quickFillComboSearch(modelId) {
+    const searchInput = document.querySelector('input[placeholder*="Search models"]');
+    if (searchInput) {
+      const cleanQuery = modelId.includes('/') ? modelId.split('/').slice(1).join('/') : modelId;
+      const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      if (nativeSetter) {
+        nativeSetter.call(searchInput, cleanQuery);
+      } else {
+        searchInput.value = cleanQuery;
+      }
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      searchInput.dispatchEvent(new Event('change', { bubbles: true }));
+      searchInput.focus();
+      showToast('Model diisikan ke pencarian Combo', 'check');
+      return;
+    }
+
+    navigator.clipboard.writeText(modelId).then(() => {
+      showToast('Modal belum terbuka — ID model disalin ke clipboard', 'copy');
+    }).catch(() => {
+      showToast('Gagal menyalin ID model', 'error');
+    });
+  }
+
+  function renderComboDrawerContent() {
+    const fabCount = document.getElementById('nr-combo-fab-count');
+    if (fabCount) fabCount.textContent = comboState.items.length;
+
+    const drawer = document.getElementById('nr-combo-drawer');
+    if (!drawer) return;
+
+    // Update dropdown provider
+    const provSelect = document.getElementById('nr-combo-provider');
+    if (provSelect) {
+      const providers = Array.from(new Set(comboState.items.map(i => i.provider))).sort();
+      const prevVal = comboState.provider;
+      provSelect.innerHTML = `<option value="all">Semua Provider (${providers.length})</option>` +
+        providers.map(p => `<option value="${p}">${p}</option>`).join('');
+      provSelect.value = providers.includes(prevVal) ? prevVal : 'all';
+      comboState.provider = provSelect.value;
+    }
+
+    // Update category chips F10 (hitung berdasarkan search + provider aktif)
+    const chipsWrap = document.getElementById('nr-combo-chips');
+    if (chipsWrap) {
+      const q = (comboState.search || '').trim().toLowerCase();
+      const baseItems = comboState.items.filter(item => {
+        if (comboState.provider !== 'all' && item.provider !== comboState.provider) return false;
+        if (q && !item.modelId.toLowerCase().includes(q) && !item.provider.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const categories = ['Semua', 'Fast', 'Coding', 'Reasoning', 'Vision', 'General'];
+      chipsWrap.innerHTML = '';
+      for (const cat of categories) {
+        const count = cat === 'Semua'
+          ? baseItems.length
+          : baseItems.filter(i => i.tags.includes(cat)).length;
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = `nr-combo-chip${comboState.category === cat ? ' active' : ''}`;
+        chip.textContent = `${cat} (${count})`;
+        chip.addEventListener('click', () => {
+          comboState.category = cat;
+          renderComboDrawerContent();
+        });
+        chipsWrap.appendChild(chip);
+      }
+    }
+
+    // Render list items
+    const listEl = document.getElementById('nr-combo-list');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+
+    if (comboState.items.length === 0) {
+      listEl.innerHTML = `
+        <div class="nr-combo-empty">
+          <div>Belum ada model hijau (<b>success</b>) di cache 9ReLoad.</div>
+          <div>Jalankan Auto-Test di halaman Provider terlebih dahulu.</div>
+          <a href="/dashboard/providers" class="nr-btn nr-btn-primary" style="text-decoration:none;">Buka Halaman Providers</a>
+        </div>
+      `;
+      return;
+    }
+
+    const filtered = getFilteredComboItems();
+    if (filtered.length === 0) {
+      listEl.innerHTML = `
+        <div class="nr-combo-empty">
+          <div>Tidak ada model hijau yang cocok dengan filter saat ini.</div>
+        </div>
+      `;
+      return;
+    }
+
+    for (const item of filtered) {
+      const speed = getSpeedMeta(item.latencyMs);
+      const relTime = formatRelativeTime(item.testedAt);
+      const card = document.createElement('div');
+      card.className = 'nr-combo-item';
+
+      const tagsHtml = item.tags.slice(0, 3).map(t =>
+        `<span class="nr-tag nr-tag-${t.toLowerCase()}">${t}</span>`
+      ).join('');
+
+      card.innerHTML = `
+        <div class="nr-combo-item-top">
+          <span class="nr-combo-model-id"></span>
+          <span class="nr-combo-provider-pill"></span>
+        </div>
+        <div class="nr-combo-meta-row">
+          <span class="${speed.cls}">✓ ${item.latencyMs}ms • ${speed.label}</span>
+          ${relTime ? `<span>• ${relTime}</span>` : ''}
+        </div>
+        <div class="nr-combo-tags">${tagsHtml}</div>
+        <div class="nr-combo-item-actions">
+          <button type="button" class="nr-btn nr-btn-secondary nr-combo-btn-copy">${NR_ICONS.copy}<span>Salin</span></button>
+          <button type="button" class="nr-btn nr-btn-primary nr-combo-btn-fill">${NR_ICONS.search}<span>Cari</span></button>
+        </div>
+      `;
+
+      card.querySelector('.nr-combo-model-id').textContent = item.modelId;
+      card.querySelector('.nr-combo-provider-pill').textContent = item.provider;
+
+      card.querySelector('.nr-combo-btn-copy').addEventListener('click', () => {
+        navigator.clipboard.writeText(item.modelId).then(() => {
+          showToast(`Disalin: ${item.modelId}`, 'copy');
+        }).catch(() => {
+          showToast('Gagal menyalin ke clipboard', 'error');
+        });
+      });
+
+      card.querySelector('.nr-combo-btn-fill').addEventListener('click', () => {
+        quickFillComboSearch(item.modelId);
+      });
+
+      listEl.appendChild(card);
+    }
+  }
+
+  async function injectComboBridge() {
+    if (!isCombosRoute()) return;
+
+    await loadComboGreenVault();
+    if (state.contextInvalidated) return;
+
+    if (!document.getElementById('nr-combo-fab')) {
+      const fab = document.createElement('button');
+      fab.id = 'nr-combo-fab';
+      fab.type = 'button';
+      fab.innerHTML = `${NR_ICONS.layers}<span>Green Vault (<span id="nr-combo-fab-count">0</span>)</span>`;
+      fab.addEventListener('click', async () => {
+        comboState.isOpen = !comboState.isOpen;
+        const drawer = document.getElementById('nr-combo-drawer');
+        if (drawer) drawer.classList.toggle('open', comboState.isOpen);
+        if (comboState.isOpen) {
+          await loadComboGreenVault();
+          renderComboDrawerContent();
+        }
+      });
+      document.body.appendChild(fab);
+    }
+
+    if (!document.getElementById('nr-combo-drawer')) {
+      const drawer = document.createElement('aside');
+      drawer.id = 'nr-combo-drawer';
+      drawer.innerHTML = `
+        <div class="nr-combo-header">
+          <div class="nr-combo-title">
+            ${NR_ICONS.layers}
+            <span>Green Vault</span>
+          </div>
+          <div class="nr-combo-header-actions">
+            <button id="nr-combo-refresh" type="button" class="nr-btn-icon" title="Refresh Cache">${NR_ICONS.refresh}</button>
+            <button id="nr-combo-copy-all" type="button" class="nr-btn nr-btn-secondary" title="Salin semua model tampil">${NR_ICONS.copy}<span>Salin Semua</span></button>
+            <button id="nr-combo-close" type="button" class="nr-btn-icon" title="Tutup Drawer">${NR_ICONS.close}</button>
+          </div>
+        </div>
+        <div class="nr-combo-controls">
+          <input id="nr-combo-search" class="nr-input" type="text" placeholder="Cari modelId atau provider..." />
+          <div class="nr-combo-select-row">
+            <select id="nr-combo-provider" class="nr-select">
+              <option value="all">Semua Provider</option>
+            </select>
+            <select id="nr-combo-sort" class="nr-select">
+              <option value="latency">Tercepat (Latency ↑)</option>
+              <option value="recent">Terbaru Dites</option>
+              <option value="name">Nama A–Z</option>
+            </select>
+          </div>
+          <div id="nr-combo-chips" class="nr-combo-chips"></div>
+        </div>
+        <div id="nr-combo-list" class="nr-combo-list"></div>
+      `;
+      document.body.appendChild(drawer);
+
+      document.getElementById('nr-combo-close').addEventListener('click', () => {
+        comboState.isOpen = false;
+        drawer.classList.remove('open');
+      });
+
+      document.getElementById('nr-combo-refresh').addEventListener('click', async () => {
+        await loadComboGreenVault();
+        renderComboDrawerContent();
+        showToast('Green Vault disegarkan', 'refresh');
+      });
+
+      document.getElementById('nr-combo-copy-all').addEventListener('click', () => {
+        const list = getFilteredComboItems().map(i => i.modelId);
+        if (list.length === 0) {
+          showToast('Tidak ada model untuk disalin', 'info');
+          return;
+        }
+        navigator.clipboard.writeText(list.join('\n')).then(() => {
+          showToast(`${list.length} model ID disalin ke clipboard`, 'copy');
+        }).catch(() => {
+          showToast('Gagal menyalin daftar model', 'error');
+        });
+      });
+
+      document.getElementById('nr-combo-search').addEventListener('input', (e) => {
+        comboState.search = e.target.value;
+        renderComboDrawerContent();
+      });
+
+      document.getElementById('nr-combo-provider').addEventListener('change', (e) => {
+        comboState.provider = e.target.value;
+        renderComboDrawerContent();
+      });
+
+      document.getElementById('nr-combo-sort').addEventListener('change', (e) => {
+        comboState.sort = e.target.value;
+        renderComboDrawerContent();
+      });
+    }
+
+    const fabCount = document.getElementById('nr-combo-fab-count');
+    if (fabCount) fabCount.textContent = comboState.items.length;
+    if (comboState.isOpen) {
+      renderComboDrawerContent();
+    }
+  }
+
   // ANTI-LAG CONTROLLER:
   // Gunakan throttled interval yang ringan, BUKAN MutationObserver global tanpa batas!
   async function throttledScan() {
@@ -1983,6 +2342,15 @@
       handleContextInvalidated();
       return;
     }
+
+    if (isCombosRoute()) {
+      const dock = document.getElementById('nine-reload-floating-dock');
+      if (dock) dock.classList.add('hidden');
+      await injectComboBridge();
+      return;
+    }
+
+    cleanupComboBridge();
 
     if (isProvidersOverviewRoute()) {
       const dock = document.getElementById('nine-reload-floating-dock');

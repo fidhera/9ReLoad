@@ -146,17 +146,19 @@ body {
 
 .tab-btn {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 8px 6px;
+  gap: 4px;
+  padding: 8px 4px;
   background: transparent;
   border: none;
   border-bottom: 2px solid transparent;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -557,6 +559,126 @@ body {
   font-size: 9.5px;
   font-family: monospace;
   color: var(--text-dim);
+}
+
+/* Backup & Restore Panel (F12) */
+.backup-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.backup-section-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.backup-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.backup-stat-item {
+  background: var(--bg-main);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 6px 4px;
+  text-align: center;
+}
+
+.backup-stat-num {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.backup-stat-lbl {
+  font-size: 9px;
+  color: var(--text-dim);
+}
+
+.backup-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.backup-checkbox-row input[type="checkbox"] {
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.backup-warn-note {
+  font-size: 10px;
+  color: #fbbf24;
+  margin-top: -4px;
+}
+
+.backup-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.backup-select {
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-main);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  outline: none;
+}
+
+.backup-select:focus {
+  border-color: var(--primary);
+}
+
+.backup-file-input {
+  width: 100%;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  background: var(--bg-input);
+  border: 1px dashed var(--border-subtle);
+  border-radius: 6px;
+  padding: 6px;
+  cursor: pointer;
+}
+
+.backup-status {
+  font-size: 11px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+}
+
+.backup-status.hidden {
+  display: none;
+}
+
+.backup-status.success {
+  background: rgba(34, 197, 94, 0.12);
+  border-color: rgba(34, 197, 94, 0.35);
+  color: #4ade80;
+}
+
+.backup-status.error {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #f87171;
 }
 
 /* Footer */
