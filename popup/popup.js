@@ -62,6 +62,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     'reload_v12_model_cache',
     'reload_v12_settings',
     'reload_v13_providers_prefs',
+    'reload_v14_combo_prefs',
     'nine_reload_archive',
     'nine_reload_vault'
   ];
@@ -400,6 +401,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         reload_v12_model_cache: stored.reload_v12_model_cache || {},
         reload_v12_settings: stored.reload_v12_settings || {},
         reload_v13_providers_prefs: stored.reload_v13_providers_prefs || {},
+        reload_v14_combo_prefs: stored.reload_v14_combo_prefs || { codingModels: [] },
         nine_reload_archive: Array.isArray(stored.nine_reload_archive) ? stored.nine_reload_archive : []
       };
       if (includesVault) {
@@ -472,10 +474,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const mode = selectImportMode?.value === 'replace' ? 'replace' : 'merge';
     const hasVault = Object.prototype.hasOwnProperty.call(incoming, 'nine_reload_vault');
+    const codingCount = Array.isArray(incoming.reload_v14_combo_prefs?.codingModels)
+      ? incoming.reload_v14_combo_prefs.codingModels.length
+      : 0;
     const summaryLines = [
       `Mode: ${mode === 'replace' ? 'REPLACE (Timpa penuh)' : 'MERGE (Gabungkan)'}`,
       `Cache model: ${countCachedModels(incoming.reload_v12_model_cache)} entri`,
       `Provider pin: ${Array.isArray(incoming.reload_v13_providers_prefs?.pinnedProviders) ? incoming.reload_v13_providers_prefs.pinnedProviders.length : 0}`,
+      `Tag Coding: ${codingCount} model`,
       `Arsip: ${Array.isArray(incoming.nine_reload_archive) ? incoming.nine_reload_archive.length : 0} entri`
     ];
     if (hasVault) {
@@ -521,6 +527,18 @@ document.addEventListener('DOMContentLoaded', async () => {
             ...oldPrefs,
             ...newPrefs,
             pinnedProviders: Array.from(new Set([...oldPins, ...newPins]))
+          };
+        }
+
+        if (incoming.reload_v14_combo_prefs && typeof incoming.reload_v14_combo_prefs === 'object') {
+          const oldCombo = existing.reload_v14_combo_prefs || {};
+          const newCombo = incoming.reload_v14_combo_prefs;
+          const oldCoding = Array.isArray(oldCombo.codingModels) ? oldCombo.codingModels : [];
+          const newCoding = Array.isArray(newCombo.codingModels) ? newCombo.codingModels : [];
+          toWrite.reload_v14_combo_prefs = {
+            ...oldCombo,
+            ...newCombo,
+            codingModels: Array.from(new Set([...oldCoding, ...newCoding]))
           };
         }
 

@@ -902,9 +902,9 @@
 }
 
 .nr-tag-coding {
-  background: rgba(59, 130, 246, 0.15);
-  color: #60a5fa;
-  border-color: rgba(59, 130, 246, 0.32);
+  background: rgba(6, 182, 212, 0.16);
+  color: #22d3ee;
+  border-color: rgba(34, 211, 238, 0.4);
 }
 
 .nr-tag-reasoning {
@@ -919,17 +919,29 @@
   border-color: rgba(236, 72, 153, 0.32);
 }
 
-.nr-tag-general {
-  background: rgba(161, 161, 170, 0.14);
-  color: #d4d4d8;
-  border-color: rgba(161, 161, 170, 0.28);
-}
-
 .nr-combo-item-actions {
   display: flex;
   align-items: center;
   gap: 6px;
   margin-top: 2px;
+}
+
+.nr-combo-btn-coding {
+  background: var(--nr-bg-surface);
+  color: var(--nr-text-muted);
+  border: 1px solid var(--nr-border);
+}
+
+.nr-combo-btn-coding:hover:not(:disabled) {
+  color: #22d3ee;
+  border-color: rgba(34, 211, 238, 0.45);
+}
+
+.nr-combo-btn-coding.active {
+  background: rgba(6, 182, 212, 0.18);
+  color: #22d3ee;
+  border-color: #06b6d4;
+  box-shadow: 0 0 8px rgba(6, 182, 212, 0.28);
 }
 
 .nr-combo-empty {

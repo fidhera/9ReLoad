@@ -273,7 +273,8 @@
     info: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`,
     layers: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>`,
     search: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
-    close: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`
+    close: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+    code: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/><line x1="14" y1="4" x2="10" y2="20"/></svg>`
   };
 
   function resolveToastIcon(iconKey) {
@@ -573,7 +574,21 @@
     return { providerName, baseUrl };
   }
 
-  // F3: DOM Re-Hydration + Visual Hide
+  // v1.4.0 Putaran 2: Ekstraksi Kapabilitas DOM Asli 9Router ('visibility' -> 'vision', 'neurology' -> 'reasoning')
+  function extractCardCapabilities(card) {
+    const textCol = card?.querySelector('.flex.min-w-0.flex-1.flex-col') || card;
+    if (!textCol) return [];
+    const caps = new Set();
+    const icons = textCol.querySelectorAll('.material-symbols-outlined');
+    for (const el of icons) {
+      const name = (el.textContent || '').trim().toLowerCase();
+      if (name === 'visibility') caps.add('vision');
+      else if (name === 'neurology') caps.add('reasoning');
+    }
+    return Array.from(caps).sort();
+  }
+
+  // F3: DOM Re-Hydration + Visual Hide + Auto-Enrichment Kapabilitas (single batched write)
   function applyFiltersAndRehydration() {
     const rows = getModelRows();
     if (rows.length === 0) return;
@@ -581,6 +596,7 @@
     const slug = getProviderSlug();
     const providerCache = state.modelCache[slug] || {};
     const cfg = state.effectiveSettings;
+    let dirty = false;
 
     for (const row of rows) {
       const modelId = row.getModelId();
@@ -597,6 +613,13 @@
       const oldBadge = row.card.querySelector('.nr-cache-badge');
 
       if (entry && entry.status) {
+        const domCaps = extractCardCapabilities(row.card);
+        const existingCapsKey = Array.isArray(entry.capabilities) ? [...entry.capabilities].sort().join(',') : null;
+        if (existingCapsKey !== domCaps.join(',')) {
+          entry.capabilities = domCaps;
+          dirty = true;
+        }
+
         row.card.classList.add(`nr-status-${entry.status}`);
 
         const iconChar = entry.status === 'success' ? '✓' : entry.status === 'temp_error' ? '⚠' : '✕';
@@ -619,6 +642,15 @@
       } else if (oldBadge) {
         oldBadge.remove();
       }
+    }
+
+    // Single batched write jika ada auto-enrichment capabilities
+    if (dirty && isExtensionContextValid()) {
+      chrome.storage.local.set({ [STORAGE_CACHE_KEY]: state.modelCache }).catch(e => {
+        if (!handleContextInvalidated(e)) {
+          console.error('9ReLoad Auto-Enrich Save Error:', e);
+        }
+      });
     }
   }
 
@@ -711,6 +743,7 @@
             status,
             httpCode,
             latencyMs,
+            capabilities: extractCardCapabilities(card),
             testedAt: Date.now()
           });
 
@@ -826,6 +859,7 @@
       status,
       httpCode,
       latencyMs,
+      capabilities: extractCardCapabilities(card),
       testedAt: Date.now()
     });
 
@@ -1980,48 +2014,39 @@
   }
 
   // ============================================================================
-  // v1.4.0: COMBO BRIDGE — FLOATING GREEN VAULT (F6) & AUTO-TAGGING (F10)
+  // v1.4.0 (Putaran 2): COMBO BRIDGE — GREEN VAULT (F6) & HYBRID OBJECTIVE TAGGING
   // Isolasi Ketat: Hanya aktif pada route /^\/dashboard\/combos(\/|$)/
   // ============================================================================
+  const STORAGE_COMBO_PREFS_KEY = 'reload_v14_combo_prefs';
+
   const comboState = {
     isOpen: false,
     items: [],
+    codingModels: [],
     search: '',
     provider: 'all',
     sort: 'latency', // 'latency' | 'recent' | 'name'
-    category: 'Semua' // 'Semua' | 'Fast' | 'Coding' | 'Reasoning' | 'Vision' | 'General'
+    category: 'Semua' // 'Semua' | 'Fast' | 'Vision' | 'Reasoning' | 'Coding'
   };
 
   function isCombosRoute() {
     return /^\/dashboard\/combos(\/|$)/.test(window.location.pathname);
   }
 
-  // F10: Auto-Tagging Kategori Model (Zero-API Heuristic)
-  function detectModelTags(modelId, latencyMs) {
-    const id = String(modelId || '');
+  // Hybrid Objective Tagging (Nol regex tebakan nama model, tanpa kategori General)
+  function computeObjectiveTags(entry, codingSet) {
     const tags = [];
-
-    if (/\b(r1|qwq|o1|o3|o4|reason|thinking|thought|deepseek-r1)\b|thinking|reason/i.test(id)) {
-      tags.push('Reasoning');
-    }
-    if (/coder|codestral|devstral|starcoder|codellama|\bcode\b|sonnet/i.test(id)) {
-      tags.push('Coding');
-    }
-    if (
-      /vision|\bvl\b|omni|pixtral|llava|4o|gemini/i.test(id) &&
-      !/embed|tts|whisper|audio|transcribe/i.test(id)
-    ) {
-      tags.push('Vision');
-    }
-    if (
-      /flash|mini|nano|lite|haiku|fast|instant|turbo|\b[1-9]b\b/i.test(id) ||
-      (typeof latencyMs === 'number' && latencyMs > 0 && latencyMs < 1500)
-    ) {
+    if (typeof entry.latencyMs === 'number' && entry.latencyMs > 0 && entry.latencyMs < 1500) {
       tags.push('Fast');
     }
-
-    if (tags.length === 0) {
-      tags.push('General');
+    if (Array.isArray(entry.capabilities) && entry.capabilities.includes('vision')) {
+      tags.push('Vision');
+    }
+    if (Array.isArray(entry.capabilities) && entry.capabilities.includes('reasoning')) {
+      tags.push('Reasoning');
+    }
+    if (codingSet && codingSet.has(entry.modelId)) {
+      tags.push('Coding');
     }
     return tags;
   }
@@ -2040,9 +2065,13 @@
       return [];
     }
     try {
-      const data = await chrome.storage.local.get(STORAGE_CACHE_KEY);
+      const data = await chrome.storage.local.get([STORAGE_CACHE_KEY, STORAGE_COMBO_PREFS_KEY]);
       const cache = data[STORAGE_CACHE_KEY] || {};
       state.modelCache = cache;
+
+      const comboPrefs = data[STORAGE_COMBO_PREFS_KEY] || {};
+      comboState.codingModels = Array.isArray(comboPrefs.codingModels) ? comboPrefs.codingModels : [];
+      const codingSet = new Set(comboState.codingModels);
 
       const greenItems = [];
       for (const [providerSlug, modelsMap] of Object.entries(cache)) {
@@ -2051,12 +2080,14 @@
           if (!entry || entry.status !== 'success') continue;
           const modelId = entry.modelId || modelKey;
           const latencyMs = typeof entry.latencyMs === 'number' ? entry.latencyMs : 0;
+          const capabilities = Array.isArray(entry.capabilities) ? entry.capabilities : [];
           greenItems.push({
             provider: entry.provider || providerSlug,
             modelId,
             latencyMs,
+            capabilities,
             testedAt: entry.testedAt || 0,
-            tags: detectModelTags(modelId, latencyMs)
+            tags: computeObjectiveTags({ modelId, latencyMs, capabilities }, codingSet)
           });
         }
       }
@@ -2067,6 +2098,35 @@
       console.error('9ReLoad Combo Vault Load Error:', e);
       return [];
     }
+  }
+
+  async function toggleCodingModel(modelId) {
+    if (!isExtensionContextValid()) {
+      handleContextInvalidated();
+      return;
+    }
+    const codingSet = new Set(comboState.codingModels || []);
+    if (codingSet.has(modelId)) {
+      codingSet.delete(modelId);
+    } else {
+      codingSet.add(modelId);
+    }
+    comboState.codingModels = Array.from(codingSet);
+
+    for (const item of comboState.items) {
+      item.tags = computeObjectiveTags(item, codingSet);
+    }
+
+    try {
+      await chrome.storage.local.set({
+        [STORAGE_COMBO_PREFS_KEY]: { codingModels: comboState.codingModels }
+      });
+    } catch (e) {
+      if (handleContextInvalidated(e)) return;
+      console.error('9ReLoad Combo Prefs Save Error:', e);
+    }
+
+    renderComboDrawerContent();
   }
 
   function getFilteredComboItems() {
@@ -2143,7 +2203,8 @@
         if (q && !item.modelId.toLowerCase().includes(q) && !item.provider.toLowerCase().includes(q)) return false;
         return true;
       });
-      const categories = ['Semua', 'Fast', 'Coding', 'Reasoning', 'Vision', 'General'];
+      const categories = ['Semua', 'Fast', 'Vision', 'Reasoning', 'Coding'];
+      if (!categories.includes(comboState.category)) comboState.category = 'Semua';
       chipsWrap.innerHTML = '';
       for (const cat of categories) {
         const count = cat === 'Semua'
@@ -2187,13 +2248,15 @@
       return;
     }
 
+    const codingSet = new Set(comboState.codingModels || []);
     for (const item of filtered) {
       const speed = getSpeedMeta(item.latencyMs);
       const relTime = formatRelativeTime(item.testedAt);
+      const isCoding = codingSet.has(item.modelId);
       const card = document.createElement('div');
       card.className = 'nr-combo-item';
 
-      const tagsHtml = item.tags.slice(0, 3).map(t =>
+      const tagsHtml = item.tags.map(t =>
         `<span class="nr-tag nr-tag-${t.toLowerCase()}">${t}</span>`
       ).join('');
 
@@ -2206,10 +2269,11 @@
           <span class="${speed.cls}">✓ ${item.latencyMs}ms • ${speed.label}</span>
           ${relTime ? `<span>• ${relTime}</span>` : ''}
         </div>
-        <div class="nr-combo-tags">${tagsHtml}</div>
+        ${tagsHtml ? `<div class="nr-combo-tags">${tagsHtml}</div>` : ''}
         <div class="nr-combo-item-actions">
           <button type="button" class="nr-btn nr-btn-secondary nr-combo-btn-copy">${NR_ICONS.copy}<span>Salin</span></button>
           <button type="button" class="nr-btn nr-btn-primary nr-combo-btn-fill">${NR_ICONS.search}<span>Cari</span></button>
+          <button type="button" class="nr-btn nr-combo-btn-coding${isCoding ? ' active' : ''}" title="Tandai model untuk Coding">${NR_ICONS.code}<span>Coding</span></button>
         </div>
       `;
 
@@ -2226,6 +2290,10 @@
 
       card.querySelector('.nr-combo-btn-fill').addEventListener('click', () => {
         quickFillComboSearch(item.modelId);
+      });
+
+      card.querySelector('.nr-combo-btn-coding').addEventListener('click', () => {
+        toggleCodingModel(item.modelId);
       });
 
       listEl.appendChild(card);
