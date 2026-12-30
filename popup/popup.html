@@ -21,7 +21,7 @@
         <div>
           <div class="brand-row">
             <h1 class="brand-title">9ReLoad</h1>
-            <span class="version-tag">v1.2.0</span>
+            <span class="version-tag js-ext-version">v1.4.0</span>
           </div>
           <p class="brand-subtitle">9Router Auto-Tester & Vault</p>
         </div>
@@ -40,11 +40,15 @@
       </button>
       <button class="tab-btn" data-tab="tab-vault">
         <span class="material-symbols-outlined text-[15px]">key</span>
-        <span>Vault Key</span>
+        <span>Vault</span>
       </button>
       <button class="tab-btn" data-tab="tab-archive">
         <span class="material-symbols-outlined text-[15px]">inventory_2</span>
-        <span>Arsip & Log</span>
+        <span>Arsip</span>
+      </button>
+      <button class="tab-btn" data-tab="tab-backup">
+        <span class="material-symbols-outlined text-[15px]">cloud_sync</span>
+        <span>Backup</span>
       </button>
     </nav>
 
@@ -182,9 +186,65 @@
       </div>
     </div>
 
+    <!-- Tab 4: Backup & Restore JSON (F12) -->
+    <div id="tab-backup" class="tab-pane">
+      <div class="backup-card">
+        <div class="backup-section-title">Ringkasan Data Lokal</div>
+        <div class="backup-stats-grid">
+          <div class="backup-stat-item">
+            <span class="backup-stat-num" id="bk-stat-cache">0</span>
+            <span class="backup-stat-lbl">Cache Model</span>
+          </div>
+          <div class="backup-stat-item">
+            <span class="backup-stat-num" id="bk-stat-pins">0</span>
+            <span class="backup-stat-lbl">Provider Pin</span>
+          </div>
+          <div class="backup-stat-item">
+            <span class="backup-stat-num" id="bk-stat-archive">0</span>
+            <span class="backup-stat-lbl">Arsip</span>
+          </div>
+          <div class="backup-stat-item">
+            <span class="backup-stat-num" id="bk-stat-vault">0</span>
+            <span class="backup-stat-lbl">Vault Key</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="backup-card">
+        <div class="backup-section-title">Export Backup JSON</div>
+        <label class="backup-checkbox-row">
+          <input type="checkbox" id="chk-export-vault" />
+          <span>Sertakan API Key Vault (Sensitif)</span>
+        </label>
+        <p class="backup-warn-note">Jangan bagikan file jika opsi ini aktif.</p>
+        <button id="btn-export-backup" class="btn btn-primary">
+          <span class="material-symbols-outlined text-[16px]">download</span>
+          <span>Export Backup (.json)</span>
+        </button>
+      </div>
+
+      <div class="backup-card">
+        <div class="backup-section-title">Import Backup JSON</div>
+        <div class="backup-mode-row">
+          <label for="select-import-mode">Mode Import:</label>
+          <select id="select-import-mode" class="backup-select">
+            <option value="merge" selected>Merge (Gabungkan)</option>
+            <option value="replace">Replace (Timpa)</option>
+          </select>
+        </div>
+        <input type="file" id="input-import-file" class="backup-file-input" accept=".json,application/json" />
+        <button id="btn-import-backup" class="btn btn-secondary">
+          <span class="material-symbols-outlined text-[16px]">upload</span>
+          <span>Import Backup (.json)</span>
+        </button>
+      </div>
+
+      <div id="backup-status" class="backup-status hidden"></div>
+    </div>
+
     <!-- Footer -->
     <footer class="footer">
-      <span class="footer-text">9ReLoad • Versi 1.2.0 • 9Router Proxy</span>
+      <span class="footer-text">9ReLoad • Versi <span class="js-ext-version-num">1.4.0</span> • 9Router Proxy</span>
     </footer>
   </div>
 
